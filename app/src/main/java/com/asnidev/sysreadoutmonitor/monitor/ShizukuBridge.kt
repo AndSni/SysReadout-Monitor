@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.IBinder
 import android.os.RemoteException
 import android.os.SystemClock
@@ -15,8 +16,10 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -66,7 +69,11 @@ enum class ShizukuState(val label: String) {
  * Nothing here may take the app down: every Shizuku call is caught and
  * runs off the main thread, every helper call is bounded in time, and a helper
  * that keeps failing is left alone for a while (30 s, doubling up to 5 min)
- * instead of being retried in a tight loop. While switched off with
+ * instead of being retried in a tight loop.
+ *
+ * When the helper doesn't start at all (Shizuku 13.6.0 crashes while starting it on some
+ * ROMs, and never says so), the calls go through [DirectShell], Shizuku's own process API.
+ * That choice is saved per Shizuku version, so the next start doesn't wait again. While switched off with
  * [setEnabled] no Shizuku code runs at all.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -92,6 +99,12 @@ class ShizukuBridge(private val context: Context) {
     private var bindingSince = 0L
     private var failedBinds = 0
     private var pauses = 0
+    /** The helper can't start with this Shizuku: calls go through [DirectShell] instead. */
+    private var direct = false
+    /** Runs [recompute] when a bind attempt or a pause ends, so no state stays forever. */
+    private var timer: Job? = null
+    private val directShell by lazy { DirectShell() }
+    private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     @Volatile private var pausedUntil = 0L
     private val failures = AtomicInteger()
@@ -118,7 +131,12 @@ class ShizukuBridge(private val context: Context) {
     private val onBinder = Shizuku.OnBinderReceivedListener { refresh() }
     private val onDead = Shizuku.OnBinderDeadListener {
         service = null
-        refresh()
+        // A new Shizuku server may start the helper; the saved Shizuku version decides again.
+        scope.launch(worker) {
+            direct = false
+            bindingSince = 0L // an attempt with the dead server must not count against the next one
+            recompute()
+        }
     }
     private val onPermission = Shizuku.OnRequestPermissionResultListener { _, _ -> refresh() }
 
@@ -131,6 +149,8 @@ class ShizukuBridge(private val context: Context) {
         if (on == enabled) return
         enabled = on
         if (on) {
+            // Shizuku may have been updated while off: the saved version decides again.
+            scope.launch(worker) { direct = false }
             safely { Shizuku.addBinderReceivedListenerSticky(onBinder) }
             safely { Shizuku.addBinderDeadListener(onDead) }
             safely { Shizuku.addRequestPermissionResultListener(onPermission) }
@@ -156,6 +176,9 @@ class ShizukuBridge(private val context: Context) {
             pausedUntil = 0L
             pauses = 0
             failedBinds = 0
+            // Give the helper a new chance, also with a Shizuku that failed before.
+            direct = false
+            prefs.edit().remove(KEY_DIRECT_FOR).apply()
             release()
             recompute()
         }
@@ -175,10 +198,17 @@ class ShizukuBridge(private val context: Context) {
         isSui = running && safely { Sui.isSui() } == true
         if (!running) service = null
         // isBinderAlive is a local check: a ping would hang here if the helper does.
-        val connected = service?.let { s -> safely { s.asBinder().isBinderAlive } } == true
+        var connected = service?.let { s -> safely { s.asBinder().isBinderAlive } } == true
         if (!connected) service = null
         val failing = SystemClock.elapsedRealtime() < pausedUntil
-        if (permitted && !connected && !failing) bind()
+        if (permitted && !connected && !failing) {
+            if (!direct && failedBefore()) direct = true
+            if (!direct) bind()
+            if (direct) {
+                service = directShell
+                connected = true
+            }
+        }
         _state.value = ShizukuState.of(enabled, running, installed, preV11, permitted, connected, failing)
     }
 
@@ -186,13 +216,53 @@ class ShizukuBridge(private val context: Context) {
         val now = SystemClock.elapsedRealtime()
         if (bindingSince != 0L) {
             if (now - bindingSince < BIND_TIMEOUT_MS) return // one attempt at a time
-            bindFailed() // the last attempt never connected
-            if (now < pausedUntil) return
+            // Shizuku doesn't report a helper that crashed while starting: it just never connects.
+            useDirect("the helper didn't start in ${BIND_TIMEOUT_MS / 1000}s")
+            return
         }
         bindingSince = now
         if (safely { Shizuku.bindUserService(args, connection) } == null) {
+            // Usually a binder that just died: count it and try again soon.
             bindingSince = 0L
             bindFailed()
+            // A third failure starts a pause, which has its own timer; otherwise retry soon.
+            if (SystemClock.elapsedRealtime() >= pausedUntil) schedule(BIND_RETRY_MS)
+            return
+        }
+        schedule(BIND_TIMEOUT_MS + TIMER_SLACK_MS)
+    }
+
+    /** True when the helper already failed with the Shizuku that runs now. */
+    private fun failedBefore(): Boolean {
+        val server = serverVersion() ?: return false
+        return prefs.getString(KEY_DIRECT_FOR, null) == server
+    }
+
+    /** Stops waiting for the helper and uses [DirectShell], now and with this Shizuku. */
+    private fun useDirect(reason: String) {
+        if (direct) return
+        direct = true
+        bindingSince = 0L
+        safely { Shizuku.unbindUserService(args, connection, true) }
+        serverVersion()?.let { prefs.edit().putString(KEY_DIRECT_FOR, it).apply() }
+        Log.w(TAG, "$reason; using Shizuku's shell directly")
+    }
+
+    /** Shizuku's API version plus the Shizuku app's build (0 for Sui), which changes with every update. */
+    private fun serverVersion(): String? {
+        val api = safely { Shizuku.getVersion() } ?: return null
+        val build = runCatching {
+            val info = context.packageManager.getPackageInfo(PACKAGE, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        }.getOrDefault(0L)
+        return "$api.$build"
+    }
+
+    private fun schedule(delayMs: Long) {
+        timer?.cancel()
+        timer = scope.launch(worker) {
+            delay(delayMs)
+            recompute()
         }
     }
 
@@ -200,7 +270,7 @@ class ShizukuBridge(private val context: Context) {
         bindingSince = 0L
         val s = binder?.takeIf { safely { it.isBinderAlive } == true }?.let(IShellService.Stub::asInterface)
         when {
-            s == null -> bindFailed()
+            s == null -> useDirect("the helper sent no binder")
             safely { s.protocol() } != ShellProtocol.VERSION -> {
                 Log.i(TAG, "replacing a helper from an older build")
                 release()
@@ -229,9 +299,12 @@ class ShizukuBridge(private val context: Context) {
         failures.set(0)
         Log.w(TAG, "shizuku helper keeps failing; pausing for ${backoff / 1000}s")
         release()
+        schedule(backoff + TIMER_SLACK_MS)
     }
 
     private fun release() {
+        // The helper's commands end with its process; DirectShell's must be stopped here.
+        safely { (service as? DirectShell)?.destroy() }
         service = null
         bindingSince = 0L
         safely { Shizuku.unbindUserService(args, connection, true) }
@@ -334,7 +407,12 @@ class ShizukuBridge(private val context: Context) {
         private const val MAX_CALLS = 3
         private const val MAX_FAILURES = 3
         private const val CALL_SLACK_MS = 2_000L
-        private const val BIND_TIMEOUT_MS = 15_000L
+        private const val BIND_TIMEOUT_MS = 10_000L
+        private const val TIMER_SLACK_MS = 500L
+        private const val BIND_RETRY_MS = 2_000L
+        private const val PREFS = "shizuku"
+        /** Shizuku version ("api.build", see [serverVersion]) whose helper failed to start. */
+        private const val KEY_DIRECT_FOR = "direct_for"
         private const val FIRST_PAUSE_MS = 30_000L
         private const val MAX_PAUSE_MS = 5 * 60_000L
     }

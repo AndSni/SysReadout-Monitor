@@ -11,8 +11,9 @@
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
-    <!-- Only the optional DNS monitor uses the network: it relays apps' own lookups
-         to the real DNS server. Nothing else in SR Monitor connects anywhere. -->
+    <!-- The optional DNS monitor uses the network: it relays apps' own lookups to the
+         real DNS server. Reverse DNS lookups of connection addresses run in Shizuku's
+         helper, or here when Shizuku can't start the helper. Nothing else connects. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- "radio" row: is Bluetooth on (Android 11 and older need this to ask). -->
     <uses-permission

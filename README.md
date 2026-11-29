@@ -57,7 +57,7 @@ are requested at that moment.
 |---|---|---|
 | Network state, Wi-Fi state | connection type, IP, Wi-Fi signal | install-time, no prompt |
 | Query all packages | real app names for processes, connections, traffic and app counts | install-time |
-| Internet | **only** the optional DNS monitor, which relays your apps' own lookups to your DNS server | only if you switch it on |
+| Internet | the optional DNS monitor, which relays your apps' own lookups to your DNS server; with Shizuku, reverse DNS lookups of connection addresses when Shizuku can't start the app's helper (otherwise the helper makes them) | DNS monitor: only if you switch it on; reverse DNS: on by default, can be switched off |
 | Usage access | screen time, traffic, app sizes, app and screen events | you grant it in Android settings |
 | Notification access | notification counts and events, what's playing | you grant it in Android settings |
 | Location | GPS, satellites, Wi-Fi name, networks nearby, serving cell, sunrise | asked when you tap it |

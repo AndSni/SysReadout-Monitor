@@ -34,10 +34,13 @@ object ShellExec {
         4, 4, 30, TimeUnit.SECONDS, ArrayBlockingQueue(64), daemons("shell-dns"), ThreadPoolExecutor.AbortPolicy(),
     )
 
-    /** stdout+stderr of `sh -c command`, or null when it can't start or runs past [timeoutMs]. */
-    fun run(command: String, timeoutMs: Long): String? {
+    /**
+     * stdout+stderr of `sh -c command`, or null when it can't start or runs past [timeoutMs].
+     * [start] starts the shell; DirectShell passes one that runs it in Shizuku's server.
+     */
+    fun run(command: String, timeoutMs: Long, start: (String) -> Process = ::local): String? {
         val process = try {
-            ProcessBuilder("sh", "-c", command).redirectErrorStream(true).start()
+            start(command)
         } catch (e: IOException) {
             return null
         }
@@ -74,6 +77,8 @@ object ShellExec {
         readers.shutdownNow()
         lookups.shutdownNow()
     }
+
+    private fun local(command: String): Process = ProcessBuilder("sh", "-c", command).redirectErrorStream(true).start()
 
     private fun reverse(ip: String): String? = InetAddress.getByName(ip).canonicalHostName.takeIf { it != ip }
 

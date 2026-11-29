@@ -210,4 +210,5 @@ on, are the only things that keep working in the background; both only react to 
 No ads, no analytics, no tracking, no accounts. Everything is read on the phone and kept in memory
 while the app runs; only your settings are stored. Nothing is sent anywhere. The only network use
 is the optional DNS monitor passing your apps' own lookups on to the DNS server your network
-names, and optional reverse-DNS lookups of connection addresses, made by Shizuku's helper.
+names, and optional reverse-DNS lookups of connection addresses, made by Shizuku's helper (or by
+SR Monitor itself when Shizuku can't start the helper).

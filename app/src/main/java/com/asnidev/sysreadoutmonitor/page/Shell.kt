@@ -158,7 +158,9 @@ class Shell(private val env: Env, private val scope: CoroutineScope) {
                 continue
             }
             if (nl < 0) break
-            if (text.startsWith(PID)) pid = text.removePrefix(PID).trim().toIntOrNull() else emit(text)
+            // Only the wrapper's first line is the group: the command's own output could print
+            // a forged marker, and ^C must never signal another process group.
+            if (pid == null && text.startsWith(PID)) pid = text.removePrefix(PID).trim().toIntOrNull() else emit(text)
             partial.delete(0, nl + 1)
         }
         publish()
