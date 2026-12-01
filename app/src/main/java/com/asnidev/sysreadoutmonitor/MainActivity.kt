@@ -32,6 +32,8 @@ import com.asnidev.sysreadoutmonitor.page.ConfSampler
 import com.asnidev.sysreadoutmonitor.page.Page
 import com.asnidev.sysreadoutmonitor.term.Tap
 import com.asnidev.sysreadoutmonitor.ui.MonitorScreen
+import com.asnidev.sysreadoutmonitor.ui.settings.Route
+import com.asnidev.sysreadoutmonitor.ui.settings.SettingsActivity
 import com.asnidev.sysreadoutmonitor.widget.WidgetConfigActivity
 import kotlinx.coroutines.launch
 
@@ -59,15 +61,23 @@ class MainActivity : ComponentActivity() {
         // Only a fresh start; after a rotation or process restore the pager already has its page.
         if (savedInstanceState == null) openPage(intent)
         debugExtras(intent)
+        // Only a fresh start: after a process restore the system brings the settings back itself.
+        if (savedInstanceState == null) debugSettings(intent)
         // Sampling runs only while the activity is visible.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { vm.run() } }
-        setContent { MonitorScreen(vm, ::onTap) }
+        setContent { MonitorScreen(vm, ::onTap, onSettings = ::openSettings) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openPage(intent)
         debugExtras(intent)
+        debugSettings(intent)
+    }
+
+    /** The gear on the tab strip. The pages stay below; back returns to the same page. */
+    private fun openSettings() {
+        open(SettingsActivity.intent(this))
     }
 
     /** A tap on a widget or the widget notification opens the page it belongs to. */
@@ -209,6 +219,18 @@ class MainActivity : ComponentActivity() {
             if (sec in MonitorPrefs.WIDGET_INTERVALS) vm.update { it.copy(widgetIntervalSec = sec) }
         }
         if (intent.hasExtra("widget_wake_lock")) vm.update { it.copy(widgetWakeLock = intent.getBooleanExtra("widget_wake_lock", false)) }
+    }
+
+    /**
+     * Debug builds only: `--es settings <route> [--es feature widgets|status|readout]` opens the
+     * settings at that screen (`""` is the category list, an unknown route too). SettingsActivity
+     * is not exported, so adb reaches it through here. With the app open, add
+     * `--activity-clear-top` so the intent reaches this activity under the settings.
+     */
+    private fun debugSettings(intent: Intent?) {
+        if (!BuildConfig.DEBUG || intent == null || !intent.hasExtra("settings")) return
+        val route = Route.parse(intent.getStringExtra("settings"))
+        open(SettingsActivity.intent(this, route, Route.feature(intent.getStringExtra("feature"))))
     }
 
     companion object {

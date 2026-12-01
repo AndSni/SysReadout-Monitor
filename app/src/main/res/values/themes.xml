@@ -4,6 +4,14 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <!-- Native settings (Material 3 in Compose): light here, dark in values-night. The window
+         background is the settings surface, so no flash of another colour at start. -->
+    <style name="Theme.SRMonitor.Settings" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/settings_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="settings_bg">#FFFCFCFC</color>
     <!-- Konsole "Breeze" background, and its intense foreground (the blue of keys) for the icon. -->
     <color name="bg">#FF232627</color>
     <color name="icon_fg">#FF3DAEE9</color>

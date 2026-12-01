@@ -219,10 +219,29 @@ class MonitorPrefsTest {
         assertFalse(MonitorPrefs.fromJson(v020On.replace("1796127603028,\"widgetMapAt\"", "0,\"widgetMapAt\"")).forInstall(here).backgroundAccepted)
         // A feature on without a consent (debug state) goes off on another install too.
         assertFalse(d.copy(statusOn = true).forInstall(here).statusOn)
-        // Never accepted: no consent to clear; only the map's install is noted. The lock modes are the user's.
+        // Never accepted: no consent to clear; only the map's install is noted.
         assertEquals(d.copy(widgetMapAt = here), d.forInstall(here))
-        val shown = d.copy(readoutLock = ReadoutLock.SHOW, statusLock = StatusLock.SHOW)
-        assertEquals(shown.copy(widgetMapAt = here + 1), shown.forInstall(here + 1))
+    }
+
+    @Test
+    fun lockModesGoBackToHideOnEveryOtherInstall() {
+        val shown = d.copy(readoutLock = ReadoutLock.SHOW, statusLock = StatusLock.SHOW, widgetMapAt = here)
+        // Same install, never accepted: the user's choice stays.
+        assertEquals(shown, shown.forInstall(here))
+        // Another install without any consent (restored settings, reinstall): hide again.
+        val restored = shown.forInstall(here + 1)
+        assertEquals(ReadoutLock.HIDE, restored.readoutLock)
+        assertEquals(StatusLock.HIDE, restored.statusLock)
+        assertEquals(shown.copy(readoutLock = ReadoutLock.HIDE, statusLock = StatusLock.HIDE, widgetMapAt = here + 1), restored)
+        // Settings from before the install marker existed count as another install too.
+        assertEquals(ReadoutLock.HIDE, shown.copy(widgetMapAt = 0).forInstall(here).readoutLock)
+        // A consent from another install on the same map install (old 0.2.0 file): cleared, and hide.
+        val oldConsent = all.copy(consentAt = 0, readoutLock = ReadoutLock.NO_VALUES)
+        assertEquals(ReadoutLock.HIDE, oldConsent.forInstall(here).readoutLock)
+        assertEquals(StatusLock.HIDE, oldConsent.forInstall(here).statusLock)
+        // Once checked, the same install keeps a new choice.
+        val chosen = restored.copy(statusLock = StatusLock.SHOW)
+        assertEquals(chosen, chosen.forInstall(here + 1))
     }
 
     @Test

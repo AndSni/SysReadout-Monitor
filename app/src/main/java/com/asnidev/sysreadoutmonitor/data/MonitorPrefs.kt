@@ -85,21 +85,28 @@ data class MonitorPrefs(
      * These settings on the install that first installed at [installedAt]. A consent given on
      * another install (settings restored from a backup to a new phone, or after a reinstall) does
      * not count: all background features go off and the consent shows again, so nothing runs in
-     * the background without consent on this phone. The lock-screen modes go back to hide, so
-     * the new phone shows no values on its lock screen until the user chooses so there. The
-     * values and the interval stay.
+     * the background without consent on this phone. The values and the interval stay.
+     *
+     * The lock-screen modes go back to hide when the consent is cleared and on every settings
+     * file from another install (the condition of [widgetMapStale]), with or without a consent:
+     * the new phone shows no values on its lock screen until the user chooses so there.
      */
     fun forInstall(installedAt: Long): MonitorPrefs {
-        val consent = if ((backgroundAccepted || anyFeatureOn) && consentAt != installedAt) {
+        val consentElsewhere = (backgroundAccepted || anyFeatureOn) && consentAt != installedAt
+        val consent = if (consentElsewhere) {
             copy(
                 backgroundAccepted = false, consentVersion = 0, consentAt = 0, consentAcceptedMs = 0,
                 widgetsEnabled = false, readoutOn = false, statusOn = false,
-                readoutLock = ReadoutLock.HIDE, statusLock = StatusLock.HIDE,
             )
         } else {
             this
         }
-        return consent.copy(widgetMapAt = installedAt)
+        val locks = if (consentElsewhere || widgetMapStale(installedAt)) {
+            consent.copy(readoutLock = ReadoutLock.HIDE, statusLock = StatusLock.HIDE)
+        } else {
+            consent
+        }
+        return locks.copy(widgetMapAt = installedAt)
     }
 
     /**

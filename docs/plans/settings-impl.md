@@ -732,3 +732,12 @@ Put screenshots in the session scratchpad, not in the repository.
 ## Follow-ups
 
 - Store a per-minute min and max in `MinuteRing` (file format version 2). This gives the true extremes for the 1 h, 6 h and 24 h graph windows. The phase 0 fix only adds the current value to the range. It does not recover a dip or a spike that the per-minute average hides.
+
+## To-do added by the owner (2026-12-01), part of phase 7
+
+1. Update the GitHub page documentation: `README.md` (features, screenshots, settings, widgets,
+   notifications, permissions) and the repository "About" description and topics on GitHub.
+   Changing the GitHub repository settings (`gh repo edit`) is outward-facing: show the new text
+   to the owner and get approval first.
+2. Update the in-app About section (`ui/settings/AboutScreen.kt`): version, what is new in 0.2.0,
+   links (repository, manual, launcher), licences.

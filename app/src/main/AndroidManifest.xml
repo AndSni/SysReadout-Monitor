@@ -83,6 +83,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Native settings, opened by the gear on the tab strip and by our own deep links
+             (explicit intents only, so not exported). No configChanges: it follows the system
+             font size and light or dark theme by restarting. -->
+        <activity
+            android:name=".ui.settings.SettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_label"
+            android:launchMode="singleTop"
+            android:parentActivityName=".MainActivity"
+            android:theme="@style/Theme.SRMonitor.Settings" />
+
         <!-- Receives the Shizuku binder when the user has Shizuku running. -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

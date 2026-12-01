@@ -31,9 +31,11 @@ import com.asnidev.sysreadoutmonitor.widget.WidgetService
 import com.asnidev.sysreadoutmonitor.widget.Widgets
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -82,10 +84,13 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             val p = srm.loadedPrefs()
-            textSp = p.textSp
             // A background feature is on but its service isn't running (force-stopped, or Android refused a start
             // from the background): the app on screen may start it.
             if (p.serviceWanted && WidgetService.instance == null) WidgetService.start(app)
+        }
+        // The text size follows the stored setting (loaded, changed in settings, or saved after a pinch).
+        viewModelScope.launch {
+            prefs.filterNotNull().map { it.textSp }.distinctUntilChanged().collect { textSp = it }
         }
         // The widget list on conf follows widgets being placed, set up and removed.
         viewModelScope.launch { srm.widgets.drop(1).collect { coordinator.poke() } }
