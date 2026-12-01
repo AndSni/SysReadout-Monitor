@@ -2,6 +2,8 @@ package com.asnidev.sysreadoutmonitor.page
 
 import android.provider.Settings
 import com.asnidev.sysreadoutmonitor.BuildConfig
+import com.asnidev.sysreadoutmonitor.SrmApp
+import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
 import com.asnidev.sysreadoutmonitor.log.Access
 import com.asnidev.sysreadoutmonitor.monitor.DnsLog
 import com.asnidev.sysreadoutmonitor.monitor.NotifLog
@@ -11,6 +13,9 @@ import com.asnidev.sysreadoutmonitor.term.Line
 import com.asnidev.sysreadoutmonitor.term.Span
 import com.asnidev.sysreadoutmonitor.term.Tap
 import com.asnidev.sysreadoutmonitor.term.Tone
+import com.asnidev.sysreadoutmonitor.widget.Metric
+import com.asnidev.sysreadoutmonitor.widget.WidgetService
+import com.asnidev.sysreadoutmonitor.widget.Widgets
 import java.util.Locale
 
 /**
@@ -85,6 +90,8 @@ class ConfSampler(private val env: Env) : PageSampler {
                 indent = 2,
             )
         }
+
+        widgets(m, out, ::section, ::set, ::note)
 
         section("names")
         toggle(Setting.REVERSE_DNS)
@@ -176,6 +183,48 @@ class ConfSampler(private val env: Env) : PageSampler {
         note("without root, shizuku stops when the phone restarts; start it again in the shizuku app (step 2). the pages show what needs it until then.")
     }
 
+    /** Live home-screen widgets and the summary notification: off until the user accepts what they cost. */
+    private fun widgets(
+        m: MonitorPrefs,
+        out: MutableList<Line>,
+        section: (String) -> Unit,
+        set: (String, List<Span>) -> Unit,
+        note: (String) -> Unit,
+    ) {
+        fun link(text: String, tap: Tap) = listOf(Span(text, Tone.LINK, tap))
+        section("widgets")
+        out[out.lastIndex] = out.last().copy(anchor = WIDGETS_ANCHOR)
+        note("live values on the home screen and in a notification. while on, SR Monitor runs in the background and uses some battery.")
+        set("enabled", link(if (m.widgetsOn) "on" else "off", Tap.Conf(ConfAction.Widgets)))
+        if (m.widgetsOn && WidgetService.instance == null) note("switched on, but not running yet: android may not allow it to start until the app was open")
+        set("interval", link("${m.widgetIntervalSec}s", Tap.Conf(ConfAction.WidgetInterval)))
+        note("while the screen is on: 2, 5, 10 or 30 s. screen off: no redraws, a history sample each minute")
+        set("wake_lock", link(if (m.widgetWakeLock) "on" else "off", Tap.Conf(ConfAction.WidgetWakeLock)))
+        note("off: while the phone sleeps deeply nothing is sampled, and graphs show a gap. on: an alarm wakes it each minute for one sample")
+        val chosen = m.notifyMetrics
+        val spans = ArrayList<Span>()
+        (Metric.of(chosen) + Metric.entries.filter { it.id !in chosen }).forEachIndexed { i, metric ->
+            if (i > 0) spans += Span(" ")
+            // A no-break space: a wrapped line never splits "[ ]" from its name.
+            spans += Span((if (metric.id in chosen) "[x]" else "[\u00A0]") + metric.id, Tone.LINK, Tap.Conf(ConfAction.NotifyMetric(metric.id)))
+        }
+        set("notify", spans)
+        note("the notification's summary line, up to ${MonitorPrefs.MAX_NOTIFY} values. shizuku values (cpu, load1, temp_max) need shizuku connected")
+        val placed = Widgets.placed(env.context, SrmApp.of(env.context).widgets.value.orEmpty())
+        if (placed.isEmpty()) {
+            set("placed", listOf(Span("none yet", Tone.DIM)))
+            note("add them from your launcher's widget list: digits, gauge, graph")
+        } else {
+            placed.forEach { w ->
+                set(
+                    "${w.prefs.kind.id} #${w.id}",
+                    link(Metric.of(w.prefs.metrics).joinToString(" ") { it.id }, Tap.ConfigureWidget(w.id)),
+                )
+            }
+            note("tap a widget's values to change its settings")
+        }
+    }
+
     private fun license(asset: String): List<Line> {
         val text = runCatching { env.context.assets.open(asset).bufferedReader().readText() }.getOrDefault("licence text missing")
         return text.lines().map { Line(listOf(Span("  " + it.removePrefix("### "), Tone.DIM)), indent = 2) }
@@ -186,6 +235,8 @@ class ConfSampler(private val env: Env) : PageSampler {
         private const val HACK = "hack"
         /** The [shizuku] section, for taps that lead to the setup steps. */
         const val SHIZUKU_ANCHOR = "shizuku"
+        /** The [widgets] section, for taps on a widget that is off. */
+        const val WIDGETS_ANCHOR = "widgets"
         private const val UPSTREAM = "https://github.com/AndSni/SysReadout-Launcher"
     }
 }

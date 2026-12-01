@@ -1,6 +1,6 @@
 SysReadout Monitor shows everything your Android phone will tell you about itself, grouped into pages you swipe between. Each page looks like a KDE Konsole session on Fedora: Breeze colours, the Hack font and a bash prompt, with colour used only for meaning (green fine, orange warning, red critical).
 
-It works only while you look at it, and only for the page on screen, so it costs almost nothing the rest of the time.
+It works only while you look at it, and only for the page on screen, so it costs almost nothing the rest of the time. Optional live home-screen widgets (digits, a gauge, a graph with 24 hours of history, in your colours) are off by default; when you switch them on, a background service with a silent notification keeps them up to date.
 
 The pages:
 * sys (fastfetch): device, chipset, GPU and display; the Android build, fingerprint, security patch and how old it is, Play system update, encryption, verified boot and SELinux; how the kernel was built, bootloader and baseband; WebView and Play services versions; uptime.

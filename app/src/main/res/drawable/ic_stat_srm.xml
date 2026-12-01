@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon of the live-widget notification: a terminal prompt ">_". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.3,5.3L10.9,11.9L4.3,18.5L2.9,17.1L8.1,11.9L2.9,6.7Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,17h9v2h-9z" />
+</vector>

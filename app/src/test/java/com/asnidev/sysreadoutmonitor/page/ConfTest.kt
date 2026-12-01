@@ -56,4 +56,76 @@ class ConfTest {
         assertEquals(MonitorPrefs.DEFAULT_SP, Conf.apply(d.copy(textSp = 18f), ConfAction.TextSize).textSp)
         assertTrue(Conf.apply(d, ConfAction.License("hack")) == d)
     }
+
+    @Test
+    fun widgetsAreOffUntilAccepted() {
+        assertFalse(d.widgetsOn)
+        assertFalse(d.copy(widgetsEnabled = true).widgetsOn)
+        assertTrue(d.copy(widgetsEnabled = true, widgetsAccepted = true).widgetsOn)
+        // The switch itself is the view model's (disclaimer, service); the settings don't change here.
+        assertEquals(d, Conf.apply(d, ConfAction.Widgets))
+        assertEquals(d, Conf.apply(d, ConfAction.WidgetWakeLock))
+        assertTrue(Conf.apply(d, ConfAction.WakeLockOn).widgetWakeLock)
+    }
+
+    @Test
+    fun widgetIntervalCycles() {
+        var p = d
+        val seen = (1..4).map { p = Conf.apply(p, ConfAction.WidgetInterval); p.widgetIntervalSec }
+        assertEquals(listOf(5, 10, 30, 2), seen)
+    }
+
+    @Test
+    fun notifyMetricsToggleUpToTheLimit() {
+        assertEquals(listOf("bat", "mem", "clock"), d.notifyMetrics)
+        assertEquals(listOf("bat", "clock"), Conf.apply(d, ConfAction.NotifyMetric("mem")).notifyMetrics)
+        val full = d.copy(notifyMetrics = listOf("a", "b", "c", "d", "e", "f"))
+        assertEquals(full, Conf.apply(full, ConfAction.NotifyMetric("g")))
+    }
+
+    @Test
+    fun widgetSettingsAreSaved() {
+        val p = d.copy(
+            widgetsEnabled = true, widgetsAccepted = true, widgetIntervalSec = 10, widgetWakeLock = true,
+            notifyMetrics = listOf("cpu"), widgetsConsentAt = 1_700_000_000_000, widgetMapAt = 1_700_000_000_000,
+        )
+        assertEquals(p, MonitorPrefs.fromJson(p.toJson()))
+        // Old settings files have none of the keys: widgets stay off.
+        assertEquals(d, MonitorPrefs.fromJson("{\"intervalSec\":2}"))
+        assertEquals(2, MonitorPrefs.fromJson("{\"widgetIntervalSec\":3}").widgetIntervalSec)
+    }
+
+    @Test
+    fun consentCountsOnlyOnTheInstallThatGaveIt() {
+        val here = 1_700_000_000_000L
+        val on = d.copy(widgetsEnabled = true, widgetsAccepted = true, widgetsConsentAt = here, widgetIntervalSec = 5, widgetMapAt = here)
+        // Same install (also after an update): unchanged.
+        assertEquals(on, on.forInstall(here))
+        assertFalse(on.widgetMapStale(here))
+        // Restored to another phone, or reinstalled: off, and the disclaimer comes again. Other settings stay.
+        val restored = on.forInstall(here + 1)
+        assertFalse(restored.widgetsOn)
+        assertFalse(restored.widgetsAccepted)
+        assertEquals(0L, restored.widgetsConsentAt)
+        assertEquals(5, restored.widgetIntervalSec)
+        // A consent saved by 0.2.0 builds without the install time doesn't count either.
+        assertFalse(on.copy(widgetsConsentAt = 0).forInstall(here).widgetsAccepted)
+        // Never accepted: no consent to clear; only the map's install is noted.
+        assertEquals(d.copy(widgetMapAt = here), d.forInstall(here))
+    }
+
+    @Test
+    fun widgetMapFromAnotherInstallIsStaleWithoutConsentToo() {
+        val here = 1_700_000_000_000L
+        // Widgets placed and set up on another install, never switched on: no consent, but a map.
+        val restored = d.copy(widgetMapAt = here - 1)
+        assertTrue(restored.widgetMapStale(here))
+        // Settings from before the marker existed count as another install too.
+        assertTrue(d.widgetMapStale(here))
+        // Once checked, the map belongs here, also after app updates.
+        val checked = restored.forInstall(here)
+        assertFalse(checked.widgetMapStale(here))
+        assertFalse(checked.widgetsOn)
+        assertEquals(checked, MonitorPrefs.fromJson(checked.toJson()))
+    }
 }

@@ -15,7 +15,7 @@ screen is visible, which you see many times a day. A dedicated app only works wh
 looking at it, and only for the page on screen, so the full monitor costs almost nothing the rest
 of the time.
 
-It is a **fork and rework** of SysReadout Launcher (`/home/asni/SysReadout`, public repo
+It is a **fork and rework** of SysReadout Launcher (`/home/asni/projects/SysReadout`, public repo
 `github.com/AndSni/SysReadout-Launcher`, forked from `main` at `f2fe298` or later). The data layer
 comes across nearly unchanged; the launcher, its styling system and its home-screen features do not.
 
@@ -148,7 +148,22 @@ on the page in a dim comment line.
 ## 5. Battery and performance targets
 
 - **Nothing runs while the app isn't visible**, except the optional DNS monitor and the notification
-  listener, which are event-driven and cheap (the same as in the launcher).
+  listener, which are event-driven and cheap (the same as in the launcher), and the optional live
+  widgets (issue #1, 0.2.0, plan `docs/plans/widgets.md`).
+- **Live widgets: the one exception, by the owner's decision (2026-12-01).** Off by default. Only
+  after the user accepts a disclaimer in `conf › [widgets]` does a foreground service (type
+  `specialUse`, silent notification with "switch off") run: it reads the metrics the widgets and
+  the notification use every 2/5/10/30 s (default 2 s) while the screen is on, draws nothing and
+  samples once a minute while it is off, keeps 24 h of history on the phone (`files/history/`,
+  excluded from backups), and takes no wake lock unless the user switches `wake_lock` on. Boot
+  and package-replaced receivers start it only while widgets are on. Widgets use the phone's font
+  and the user's colours; the app pages keep the Konsole style.
+- **Widget cost, measured 2026-12-01 on `sharpright_avd` (Android 14)** with 3 widgets (digits,
+  gauge, 15-minute graph), launcher in front, `/proc/<pid>/stat` ticks and
+  `top -b -n 5 -d 2 -p <pid> -o PID,%CPU,RES,NAME -q`: 2 s interval 0.65 % of one core (39 ticks
+  in 60 s, top 0.5-1.0 %); 5 s interval 0.28 % (17 ticks in 60 s); screen off 0.03 % (4 ticks in
+  120 s, top 0.0 %). Target was under 1 % at 5 s. Not yet measured on the phone, and not with
+  `dumpsys batterystats`.
 - **Only the visible page samples.** Switching pages stops the old page's sources (sensors, GPS,
   telephony callbacks, Shizuku commands) and starts the new one's.
 - **Targets, measured with `top -p` on the emulator:** under 3 % of one core on pages without shell

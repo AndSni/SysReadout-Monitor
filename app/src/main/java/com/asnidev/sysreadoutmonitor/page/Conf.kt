@@ -30,6 +30,17 @@ sealed interface ConfAction {
     data class License(val name: String) : ConfAction
     /** Switch on usage and notification access through Shizuku's shell. */
     data object ShizukuGrants : ConfAction
+
+    /** `[widgets] enabled`: the disclaimer first, then on and off. */
+    data object Widgets : ConfAction
+    data object WidgetInterval : ConfAction
+    /** `wake_lock`: switching it on shows a battery warning first. */
+    data object WidgetWakeLock : ConfAction
+    /** The battery warning's answer: wake the phone each minute for the history. */
+    data object WakeLockOn : ConfAction
+    data object CloseDialog : ConfAction
+    /** Add or remove a value in the notification's summary line. */
+    data class NotifyMetric(val id: String) : ConfAction
 }
 
 object Conf {
@@ -54,6 +65,17 @@ object Conf {
             if (from < 0 || from == to) p else p.copy(order = list.apply { add(to, removeAt(from)) }.map { it.tab })
         }
         is ConfAction.Toggle -> action.setting.set(p, !action.setting.get(p))
-        is ConfAction.License, ConfAction.ShizukuGrants -> p
+        ConfAction.WidgetInterval -> {
+            val all = MonitorPrefs.WIDGET_INTERVALS
+            p.copy(widgetIntervalSec = all[(all.indexOf(p.widgetIntervalSec) + 1) % all.size])
+        }
+        ConfAction.WakeLockOn -> p.copy(widgetWakeLock = true)
+        is ConfAction.NotifyMetric -> when {
+            action.id in p.notifyMetrics -> p.copy(notifyMetrics = p.notifyMetrics - action.id)
+            p.notifyMetrics.size >= MonitorPrefs.MAX_NOTIFY -> p
+            else -> p.copy(notifyMetrics = p.notifyMetrics + action.id)
+        }
+        // Side effects (dialogs, the service) are the view model's; the settings stay as they are here.
+        is ConfAction.License, ConfAction.ShizukuGrants, ConfAction.Widgets, ConfAction.WidgetWakeLock, ConfAction.CloseDialog -> p
     }
 }

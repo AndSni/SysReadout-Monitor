@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
-import com.asnidev.sysreadoutmonitor.data.SettingsStore
 import com.asnidev.sysreadoutmonitor.log.Access
 import com.asnidev.sysreadoutmonitor.monitor.DnsLog
 import com.asnidev.sysreadoutmonitor.monitor.DnsVpnService
@@ -18,14 +17,16 @@ import com.asnidev.sysreadoutmonitor.monitor.ShizukuSetup
 import com.asnidev.sysreadoutmonitor.monitor.userOf
 import com.asnidev.sysreadoutmonitor.page.Conf
 import com.asnidev.sysreadoutmonitor.page.ConfAction
+import com.asnidev.sysreadoutmonitor.page.ConfDialog
 import com.asnidev.sysreadoutmonitor.page.Coordinator
 import com.asnidev.sysreadoutmonitor.page.Env
 import com.asnidev.sysreadoutmonitor.page.Page
 import com.asnidev.sysreadoutmonitor.page.Samplers
 import com.asnidev.sysreadoutmonitor.page.Shell
 import com.asnidev.sysreadoutmonitor.term.Prompt
+import com.asnidev.sysreadoutmonitor.widget.WidgetService
+import com.asnidev.sysreadoutmonitor.widget.Widgets
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -35,14 +36,14 @@ import kotlin.math.roundToInt
 
 class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val store = SettingsStore(app)
+    private val srm = app as SrmApp
 
-    // Loaded once; from then on this is the truth and every change is written through.
-    private val _prefs = MutableStateFlow<MonitorPrefs?>(null)
-    val prefs: StateFlow<MonitorPrefs?> = _prefs
-    private val current: MonitorPrefs get() = _prefs.value ?: MonitorPrefs()
+    // One copy for the whole process (the widget service and its notification change it too).
+    val prefs: StateFlow<MonitorPrefs?> = srm.prefs
+    private val current: MonitorPrefs get() = prefs.value ?: MonitorPrefs()
 
-    val shizuku = ShizukuBridge(app)
+    /** Shared with the widget service; released when the view model goes. */
+    val shizuku: ShizukuBridge = srm.acquireShizuku()
     val env = Env(app, shizuku) { current }
     val coordinator = Coordinator(Samplers.create(env), env.serial) { current.intervalSec * 1000L }
 
@@ -61,6 +62,9 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     var pendingJump by mutableStateOf<Page?>(null)
     var pendingAnchor by mutableStateOf<String?>(null)
 
+    /** A terminal-style dialog over the pages (the widget disclaimer, the wake-lock warning). */
+    var dialog by mutableStateOf<ConfDialog?>(null)
+
     fun jump(page: Page, anchor: String? = null) {
         pendingJump = page
         pendingAnchor = anchor
@@ -74,10 +78,14 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val p = store.prefs.first()
+            val p = srm.loadedPrefs()
             textSp = p.textSp
-            _prefs.value = p
+            // Widgets are on but their service isn't running (force-stopped, or Android refused a start
+            // from the background): the app on screen may start it.
+            if (p.widgetsOn && WidgetService.instance == null) WidgetService.start(app)
         }
+        // The widget list on conf follows widgets being placed, set up and removed.
+        viewModelScope.launch { srm.widgets.drop(1).collect { coordinator.poke() } }
         env.poke = coordinator::poke
         // Shizuku connecting or going away changes what the visible page can show.
         viewModelScope.launch {
@@ -88,7 +96,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Bring the DNS monitor back after the app restarts, if the user left it on.
         viewModelScope.launch {
-            val p = _prefs.filterNotNull().first()
+            val p = prefs.filterNotNull().first()
             if (p.dnsVpn && !DnsLog.running.value && DnsVpnService.consentIntent(app) == null) DnsVpnService.start(app)
         }
         viewModelScope.launch { DnsLog.running.drop(1).collect { coordinator.poke() } }
@@ -96,7 +104,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Samples the visible page until cancelled; the activity runs this while started. */
     suspend fun run() {
-        _prefs.filterNotNull().first()
+        prefs.filterNotNull().first()
         coordinator.run()
     }
 
@@ -106,9 +114,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun update(transform: (MonitorPrefs) -> MonitorPrefs) {
-        val next = transform(current)
-        _prefs.value = next
-        viewModelScope.launch { store.update { next } }
+        srm.updatePrefs(transform)
         coordinator.poke()
     }
 
@@ -126,11 +132,42 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                 if (env.missing(Access.NOTIFICATIONS) != null) ShizukuSetup.notifications(shizuku, app.packageName, user)
                 coordinator.poke()
             }
+            ConfAction.Widgets -> when {
+                !current.widgetsAccepted -> dialog = ConfDialog.DISCLAIMER
+                current.widgetsEnabled -> setWidgets(false)
+                else -> setWidgets(true)
+            }
+            ConfAction.WidgetWakeLock -> if (current.widgetWakeLock) update { it.copy(widgetWakeLock = false) } else dialog = ConfDialog.WAKE_LOCK
+            ConfAction.WakeLockOn -> {
+                dialog = null
+                update { Conf.apply(it, action) }
+            }
+            ConfAction.CloseDialog -> dialog = null
             ConfAction.TextSize -> {
                 textSp = MonitorPrefs.DEFAULT_SP
                 update { Conf.apply(it, action) }
             }
             else -> update { Conf.apply(it, action) }
+        }
+    }
+
+    /** Switches the live widgets on (the disclaimer was accepted) or off; off keeps the history and the settings. */
+    fun setWidgets(on: Boolean) {
+        dialog = null
+        val app = getApplication<Application>()
+        update {
+            it.copy(
+                widgetsEnabled = on,
+                widgetsAccepted = it.widgetsAccepted || on,
+                widgetsConsentAt = if (on) srm.installedAt else it.widgetsConsentAt,
+            )
+        }
+        if (on) {
+            WidgetService.start(app)
+        } else {
+            WidgetService.stop(app)
+            // Without a running service nobody else tells the widgets.
+            viewModelScope.launch { Widgets.refresh(app) }
         }
     }
 
@@ -156,6 +193,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         env.scope.cancel()
-        shizuku.close()
+        // The last user switches it off, as closing the app did before the bridge was shared.
+        srm.releaseShizuku()
     }
 }

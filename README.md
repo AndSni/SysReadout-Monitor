@@ -11,6 +11,9 @@ It works only while you look at it, and only for the page on screen, so it costs
 of the time. Forked from [SysReadout Launcher](https://github.com/AndSni/SysReadout-Launcher),
 which shows the same data on the home screen.
 
+Optional live home-screen widgets (digits, gauges, graphs with 24 hours of history) are off by
+default; when you switch them on, a background service keeps them up to date.
+
 <p>
 <img src="metadata/en-US/images/phoneScreenshots/01_sys.png" width="200" alt="sys page: the banner and device details">
 <img src="metadata/en-US/images/phoneScreenshots/02_cpu.png" width="200" alt="cpu page: per-core meters and processes">
@@ -35,7 +38,8 @@ which shows the same data on the home screen.
 | `shell` | type commands and see their output; as the `shell` user with Shizuku |
 | `conf` | all settings as a config file, and what each access is for |
 
-Long-press any line to copy it, pinch to zoom. Everything is explained in the
+Long-press any line to copy it, pinch to zoom. Widgets: **digits**, **gauge** and **graph**, in
+your colours and the phone's own font, switched on in `conf › [widgets]`. Everything is explained in the
 **[user manual](docs/MANUAL.md)**.
 
 ## Install
@@ -66,12 +70,16 @@ are requested at that moment.
 | Bluetooth connect | connected devices, their battery, tracked device signal | asked when you tap it |
 | Physical activity | steps | asked when you tap it |
 | Bluetooth, Bluetooth admin (Android ≤ 11) | Bluetooth state and scanning on old Android | install-time on old Android |
+| Notifications (Android 13+) | the permanent, silent notification of the live widgets | asked when you switch widgets on |
+| Foreground service (special use), run at startup | the live widgets' service, and starting it again after a reboot or an update | install-time; used only while widgets are on |
+| Wake lock | the optional `wake_lock` widget setting: one sample a minute while the phone sleeps | install-time; used only if you switch it on |
 | [Shizuku](https://shizuku.rikka.app/) (optional) | processes, connections, per-core load, temperatures, wake locks, battery use per app, logcat, the shell as `shell` | a guided setup in `conf › [shizuku]` |
 
 ## Privacy
 
 No ads, no analytics, no tracking, no accounts. Everything is read on the phone and kept in memory
-while the app runs; only your settings are stored. Nothing is sent anywhere: the only network use
+while the app runs; only your settings are stored, and, while widgets are on, 24 hours of the
+widgets' values (on the phone only, excluded from backups). Nothing is sent anywhere: the only network use
 is the optional DNS monitor passing your apps' own lookups on to the DNS server your network
 names (never to a public resolver of our choosing), and optional reverse-DNS lookups of
 connection addresses.

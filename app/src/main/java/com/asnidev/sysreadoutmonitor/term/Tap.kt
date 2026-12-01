@@ -28,4 +28,10 @@ sealed interface Tap {
     data object AppSettings : Tap
 
     data class Url(val url: String) : Tap
+
+    /** The widget disclaimer's answer. Accept asks for notifications (Android 13+), then starts the widgets. */
+    data class WidgetsConsent(val accept: Boolean) : Tap
+
+    /** Opens the settings of one placed widget. */
+    data class ConfigureWidget(val id: Int) : Tap
 }

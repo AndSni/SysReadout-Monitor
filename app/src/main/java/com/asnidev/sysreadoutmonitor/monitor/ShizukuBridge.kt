@@ -399,6 +399,20 @@ class ShizukuBridge(private val context: Context) {
     }
 
     companion object {
+        /**
+         * Shizuku (or Sui) runs and allows SR Monitor, from its binder alone: no listeners, no
+         * user service, no helper process. Guarded like every other call, since the binder can
+         * die between two of them. For labels only; real calls go through a bridge.
+         */
+        fun allowedNow(): Boolean = try {
+            Shizuku.pingBinder() && !Shizuku.isPreV11() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        } catch (e: VirtualMachineError) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "shizuku check failed: $e")
+            false
+        }
+
         const val PACKAGE = "moe.shizuku.privileged.api"
         /** Shizuku's own download page (Play Store and GitHub releases). */
         const val DOWNLOAD = "https://shizuku.rikka.app/download/"

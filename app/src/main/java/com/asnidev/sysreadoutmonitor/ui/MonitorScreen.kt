@@ -1,6 +1,7 @@
 package com.asnidev.sysreadoutmonitor.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -8,10 +9,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,7 +34,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.asnidev.sysreadoutmonitor.MonitorViewModel
+import com.asnidev.sysreadoutmonitor.page.ConfAction
+import com.asnidev.sysreadoutmonitor.page.ConfDialog
 import com.asnidev.sysreadoutmonitor.page.Page
 import com.asnidev.sysreadoutmonitor.term.Tap
 import kotlinx.coroutines.launch
@@ -108,8 +115,28 @@ fun MonitorScreen(vm: MonitorViewModel, onTap: (Tap) -> Unit) {
                 }
             }
         }
+        vm.dialog?.let { TermDialog(it, prefs.widgetIntervalSec, style, charWidth, onTap) }
     }
 }
+
+/** A dialog drawn as terminal text, its answers as links. Outside or back closes it like cancel. */
+@Composable
+private fun TermDialog(dialog: ConfDialog, intervalSec: Int, style: TextStyle, charWidth: Float, onTap: (Tap) -> Unit) {
+    Dialog(onDismissRequest = { onTap(Tap.Conf(ConfAction.CloseDialog)) }) {
+        BoxWithConstraints(
+            Modifier.background(Breeze.background).border(1.dp, Breeze.blackIntense).padding(DIALOG_PADDING),
+        ) {
+            val cols = (constraints.maxWidth / charWidth).toInt().coerceAtLeast(MIN_COLS)
+            val rows = remember(dialog, intervalSec, cols) { wrapRows(dialog.lines(intervalSec), cols) }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                rows.forEach { TermLine(it.line, style, onTap) }
+            }
+        }
+    }
+}
+
+private val DIALOG_PADDING = 10.dp
+private const val MIN_COLS = 20
 
 private const val SAMPLE = 20
 

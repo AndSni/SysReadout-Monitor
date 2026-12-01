@@ -32,7 +32,45 @@ data class MonitorPrefs(
     val evDns: Boolean = true,
     val evNotif: Boolean = true,
     val evLogcat: Boolean = true,
+    // Live widgets: off until the user accepts the disclaimer and switches them on.
+    val widgetsEnabled: Boolean = false,
+    /** The user accepted the widget disclaimer once. */
+    val widgetsAccepted: Boolean = false,
+    /** Seconds between widget samples while the screen is on. */
+    val widgetIntervalSec: Int = 2,
+    /** Wake the phone once a minute for a history sample while it sleeps. */
+    val widgetWakeLock: Boolean = false,
+    /** Metric ids in the notification's summary line. */
+    val notifyMetrics: List<String> = DEFAULT_NOTIFY,
+    /** The app's first install time when the disclaimer was accepted: a restore elsewhere has another. */
+    val widgetsConsentAt: Long = 0,
+    /** The app's first install time when the widget map was last checked: the install the map belongs to. */
+    val widgetMapAt: Long = 0,
 ) {
+    /** Widgets and their service may run: accepted and switched on. */
+    val widgetsOn: Boolean get() = widgetsEnabled && widgetsAccepted
+
+    /**
+     * These settings on the install that first installed at [installedAt]. A consent given on
+     * another install (settings restored from a backup to a new phone, or after a reinstall) does
+     * not count: widgets go off and the disclaimer shows again, so nothing runs in the
+     * background without consent on this phone.
+     */
+    fun forInstall(installedAt: Long): MonitorPrefs {
+        val consent = if ((widgetsAccepted || widgetsEnabled) && widgetsConsentAt != installedAt) {
+            copy(widgetsEnabled = false, widgetsAccepted = false, widgetsConsentAt = 0)
+        } else {
+            this
+        }
+        return consent.copy(widgetMapAt = installedAt)
+    }
+
+    /**
+     * True when the stored widget map belongs to another install (a restore, a reinstall),
+     * with or without a consent: its ids are another launcher's, so it is cleared.
+     */
+    fun widgetMapStale(installedAt: Long): Boolean = widgetMapAt != installedAt
+
     fun toJson(): String = JSONObject()
         .put("intervalSec", intervalSec)
         .put("order", JSONArray(order))
@@ -46,11 +84,19 @@ data class MonitorPrefs(
         .put("evSystem", evSystem).put("evApps", evApps).put("evServices", evServices).put("evScreen", evScreen)
         .put("evProcs", evProcs).put("evConns", evConns).put("evDns", evDns).put("evNotif", evNotif)
         .put("evLogcat", evLogcat)
+        .put("widgetsEnabled", widgetsEnabled).put("widgetsAccepted", widgetsAccepted)
+        .put("widgetIntervalSec", widgetIntervalSec).put("widgetWakeLock", widgetWakeLock)
+        .put("notifyMetrics", JSONArray(notifyMetrics))
+        .put("widgetsConsentAt", widgetsConsentAt)
+        .put("widgetMapAt", widgetMapAt)
         .toString()
 
     companion object {
         val INTERVALS = listOf(1, 2, 5, 10)
         const val SHELL_MIN_SEC = 5
+        val WIDGET_INTERVALS = listOf(2, 5, 10, 30)
+        val DEFAULT_NOTIFY = listOf("bat", "mem", "clock")
+        const val MAX_NOTIFY = 6
         const val DEFAULT_SP = 12f
         const val MIN_SP = 8f
         const val MAX_SP = 20f
@@ -80,6 +126,14 @@ data class MonitorPrefs(
                 evDns = o.optBoolean("evDns", d.evDns),
                 evNotif = o.optBoolean("evNotif", d.evNotif),
                 evLogcat = o.optBoolean("evLogcat", d.evLogcat),
+                widgetsEnabled = o.optBoolean("widgetsEnabled", d.widgetsEnabled),
+                widgetsAccepted = o.optBoolean("widgetsAccepted", d.widgetsAccepted),
+                widgetIntervalSec = o.optInt("widgetIntervalSec", d.widgetIntervalSec).takeIf { it in WIDGET_INTERVALS } ?: d.widgetIntervalSec,
+                widgetWakeLock = o.optBoolean("widgetWakeLock", d.widgetWakeLock),
+                // Ids are checked against the metric list where they are used; unknown ones are skipped there.
+                notifyMetrics = strings("notifyMetrics")?.distinct()?.take(MAX_NOTIFY) ?: d.notifyMetrics,
+                widgetsConsentAt = o.optLong("widgetsConsentAt", d.widgetsConsentAt),
+                widgetMapAt = o.optLong("widgetMapAt", d.widgetMapAt),
             )
         }
     }

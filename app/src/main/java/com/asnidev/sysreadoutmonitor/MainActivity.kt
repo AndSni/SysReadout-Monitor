@@ -1,9 +1,12 @@
 package com.asnidev.sysreadoutmonitor
 
+import android.Manifest
 import android.app.Activity
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -23,10 +26,13 @@ import com.asnidev.sysreadoutmonitor.log.Access
 import com.asnidev.sysreadoutmonitor.monitor.DnsVpnService
 import com.asnidev.sysreadoutmonitor.monitor.NotifListener
 import com.asnidev.sysreadoutmonitor.monitor.ShizukuState
+import com.asnidev.sysreadoutmonitor.page.ConfAction
+import com.asnidev.sysreadoutmonitor.page.ConfDialog
 import com.asnidev.sysreadoutmonitor.page.ConfSampler
 import com.asnidev.sysreadoutmonitor.page.Page
 import com.asnidev.sysreadoutmonitor.term.Tap
 import com.asnidev.sysreadoutmonitor.ui.MonitorScreen
+import com.asnidev.sysreadoutmonitor.widget.WidgetConfigActivity
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -42,9 +48,16 @@ class MainActivity : ComponentActivity() {
         if (result.resultCode == Activity.RESULT_OK) vm.setDnsMonitor(true)
     }
 
+    // Widgets accepted: their notification needs this permission on Android 13+. They run either way.
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        vm.setWidgets(true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        // Only a fresh start; after a rotation or process restore the pager already has its page.
+        if (savedInstanceState == null) openPage(intent)
         debugExtras(intent)
         // Sampling runs only while the activity is visible.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { vm.run() } }
@@ -53,7 +66,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        openPage(intent)
         debugExtras(intent)
+    }
+
+    /** A tap on a widget or the widget notification opens the page it belongs to. */
+    private fun openPage(intent: Intent?) {
+        val page = intent?.getStringExtra(EXTRA_PAGE)?.let(Page::byTab) ?: return
+        // The activity is exported: the anchor only names a line to scroll to; anything unknown is ignored.
+        val anchor = intent.getStringExtra(EXTRA_ANCHOR)?.takeIf { it.length <= MAX_ANCHOR }
+        vm.jump(page, anchor)
     }
 
     override fun onResume() {
@@ -76,7 +98,18 @@ class MainActivity : ComponentActivity() {
             is Tap.DnsMonitor -> dnsMonitor(tap.on)
             Tap.AppSettings -> open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
             is Tap.Url -> open(Intent(Intent.ACTION_VIEW, Uri.parse(tap.url)))
+            is Tap.WidgetsConsent -> if (tap.accept) acceptWidgets() else vm.conf(ConfAction.CloseDialog)
+            is Tap.ConfigureWidget -> open(
+                Intent(this, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, tap.id),
+            )
         }
+    }
+
+    private fun acceptWidgets() {
+        vm.conf(ConfAction.CloseDialog)
+        val ask = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (ask) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.setWidgets(true)
     }
 
     private fun dnsMonitor(on: Boolean) {
@@ -153,6 +186,8 @@ class MainActivity : ComponentActivity() {
      * `--es page cpu` opens a page (`--es anchor shizuku` scrolls to that line), `--ef textsp 20`
      * sets the text size (not saved), `--es track <address>` follows a Bluetooth device,
      * `--es run "<command>"` types a command into the shell tab, `--ez interrupt true` is ^C.
+     * `--es widgets on|off` switches the live widgets without the disclaimer, `--es dialog disclaimer|wake_lock`
+     * shows a dialog, `--ei widget_interval 5` and `--ez widget_wake_lock true` set those settings.
      */
     private fun debugExtras(intent: Intent?) {
         if (!BuildConfig.DEBUG || intent == null) return
@@ -163,6 +198,22 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("track")?.let { vm.track(it) }
         intent.getStringExtra("run")?.let { vm.shell.submit(it) }
         if (intent.getBooleanExtra("interrupt", false)) vm.shell.interrupt()
+        when (intent.getStringExtra("widgets")) {
+            "on" -> vm.setWidgets(true)
+            "off" -> vm.setWidgets(false)
+        }
+        intent.getStringExtra("dialog")?.let { d -> vm.dialog = ConfDialog.entries.firstOrNull { it.name.equals(d, ignoreCase = true) } }
+        if (intent.hasExtra("widget_interval")) {
+            val sec = intent.getIntExtra("widget_interval", 2)
+            if (sec in MonitorPrefs.WIDGET_INTERVALS) vm.update { it.copy(widgetIntervalSec = sec) }
+        }
+        if (intent.hasExtra("widget_wake_lock")) vm.update { it.copy(widgetWakeLock = intent.getBooleanExtra("widget_wake_lock", false)) }
     }
 
+    companion object {
+        /** The page to open (a tab name, e.g. `power`), from a widget or the widget notification. */
+        const val EXTRA_PAGE = "com.asnidev.sysreadoutmonitor.PAGE"
+        const val EXTRA_ANCHOR = "com.asnidev.sysreadoutmonitor.ANCHOR"
+        private const val MAX_ANCHOR = 32
+    }
 }
