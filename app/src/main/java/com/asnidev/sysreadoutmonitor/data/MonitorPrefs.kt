@@ -40,6 +40,8 @@ data class MonitorPrefs(
     val widgetIntervalSec: Int = 2,
     /** Wake the phone once a minute for a history sample while it sleeps. */
     val widgetWakeLock: Boolean = false,
+    /** `lock_screen`: hide the notification on the lock screen (default), or let the system decide. */
+    val widgetLockHide: Boolean = true,
     /** Metric ids in the notification's summary line. */
     val notifyMetrics: List<String> = DEFAULT_NOTIFY,
     /** The app's first install time when the disclaimer was accepted: a restore elsewhere has another. */
@@ -86,6 +88,7 @@ data class MonitorPrefs(
         .put("evLogcat", evLogcat)
         .put("widgetsEnabled", widgetsEnabled).put("widgetsAccepted", widgetsAccepted)
         .put("widgetIntervalSec", widgetIntervalSec).put("widgetWakeLock", widgetWakeLock)
+        .put("widgetLockHide", widgetLockHide)
         .put("notifyMetrics", JSONArray(notifyMetrics))
         .put("widgetsConsentAt", widgetsConsentAt)
         .put("widgetMapAt", widgetMapAt)
@@ -130,6 +133,7 @@ data class MonitorPrefs(
                 widgetsAccepted = o.optBoolean("widgetsAccepted", d.widgetsAccepted),
                 widgetIntervalSec = o.optInt("widgetIntervalSec", d.widgetIntervalSec).takeIf { it in WIDGET_INTERVALS } ?: d.widgetIntervalSec,
                 widgetWakeLock = o.optBoolean("widgetWakeLock", d.widgetWakeLock),
+                widgetLockHide = o.optBoolean("widgetLockHide", d.widgetLockHide),
                 // Ids are checked against the metric list where they are used; unknown ones are skipped there.
                 notifyMetrics = strings("notifyMetrics")?.distinct()?.take(MAX_NOTIFY) ?: d.notifyMetrics,
                 widgetsConsentAt = o.optLong("widgetsConsentAt", d.widgetsConsentAt),

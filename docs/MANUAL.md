@@ -260,6 +260,7 @@ values in `conf › [widgets]`.
 | `enabled` | widgets and their service on or off. Off keeps the history and every widget's settings |
 | `interval` | how often the widgets update while the screen is on: 2, 5, 10 or 30 s. Shizuku values update every 5 s at most, `temp_max` every 10 s, storage and screen time every minute |
 | `wake_lock` | off (default): while the phone sleeps deeply, nothing is read, and the graphs show that time as a gap. On: an alarm wakes the phone about once a minute (Android can allow it less often) for one sample of at most 10 s. For a full day's log or for debugging; it costs battery, and SR Monitor warns you before it goes on |
+| `lock_screen` | hide (default): the notification does not show on the lock screen. system: the phone's own lock-screen setting decides. With "show all notification content", the lock screen shows the values. With "hide sensitive content", it shows only "live widgets on". A tap switches it. The change shows at the next update |
 | `notify` | the values in the notification's summary line, up to 6 (default `bat mem clock`). The notification also works with no widget placed |
 | placed widgets | each placed widget and its values; tap to change its settings |
 

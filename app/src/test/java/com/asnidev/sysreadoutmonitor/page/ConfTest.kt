@@ -69,6 +69,16 @@ class ConfTest {
     }
 
     @Test
+    fun lockScreenIsHiddenByDefaultAndToggles() {
+        assertTrue(d.widgetLockHide)
+        val system = Conf.apply(d, ConfAction.WidgetLockScreen)
+        assertFalse(system.widgetLockHide)
+        assertEquals(d, Conf.apply(system, ConfAction.WidgetLockScreen))
+        assertEquals(system, MonitorPrefs.fromJson(system.toJson()))
+        assertTrue(MonitorPrefs.fromJson("{\"intervalSec\":2}").widgetLockHide)
+    }
+
+    @Test
     fun widgetIntervalCycles() {
         var p = d
         val seen = (1..4).map { p = Conf.apply(p, ConfAction.WidgetInterval); p.widgetIntervalSec }

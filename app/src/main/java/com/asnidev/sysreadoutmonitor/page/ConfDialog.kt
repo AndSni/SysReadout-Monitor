@@ -28,6 +28,7 @@ enum class ConfDialog {
                 item("keeps 24 hours of history on this phone only, and sends nothing anywhere;"),
                 item("uses some battery: $BATTERY_COST"),
                 item("can be switched off at any time, in conf › [widgets] or from the notification."),
+                text("the notification is hidden on the lock screen by default (lock_screen in conf › [widgets])."),
                 Line.BLANK,
                 text("android 13 and newer ask next whether SR Monitor may show notifications.", Tone.DIM),
                 text("if you refuse, the notification and its \"switch off\" button don't show; switch widgets off in conf › [widgets].", Tone.DIM),

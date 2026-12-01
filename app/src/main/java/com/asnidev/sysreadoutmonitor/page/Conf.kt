@@ -38,6 +38,8 @@ sealed interface ConfAction {
     data object WidgetWakeLock : ConfAction
     /** The battery warning's answer: wake the phone each minute for the history. */
     data object WakeLockOn : ConfAction
+    /** `lock_screen`: hide the notification on the lock screen, or leave it to the system. No dialog. */
+    data object WidgetLockScreen : ConfAction
     data object CloseDialog : ConfAction
     /** Add or remove a value in the notification's summary line. */
     data class NotifyMetric(val id: String) : ConfAction
@@ -70,6 +72,7 @@ object Conf {
             p.copy(widgetIntervalSec = all[(all.indexOf(p.widgetIntervalSec) + 1) % all.size])
         }
         ConfAction.WakeLockOn -> p.copy(widgetWakeLock = true)
+        ConfAction.WidgetLockScreen -> p.copy(widgetLockHide = !p.widgetLockHide)
         is ConfAction.NotifyMetric -> when {
             action.id in p.notifyMetrics -> p.copy(notifyMetrics = p.notifyMetrics - action.id)
             p.notifyMetrics.size >= MonitorPrefs.MAX_NOTIFY -> p

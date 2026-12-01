@@ -201,6 +201,8 @@ class ConfSampler(private val env: Env) : PageSampler {
         note("while the screen is on: 2, 5, 10 or 30 s. screen off: no redraws, a history sample each minute")
         set("wake_lock", link(if (m.widgetWakeLock) "on" else "off", Tap.Conf(ConfAction.WidgetWakeLock)))
         note("off: while the phone sleeps deeply nothing is sampled, and graphs show a gap. on: an alarm wakes it each minute for one sample")
+        set("lock_screen", link(if (m.widgetLockHide) "hide" else "system", Tap.Conf(ConfAction.WidgetLockScreen)))
+        note("hide: the notification does not show on the lock screen. system: it shows there, and the phone's own lock-screen setting decides whether values show")
         val chosen = m.notifyMetrics
         val spans = ArrayList<Span>()
         (Metric.of(chosen) + Metric.entries.filter { it.id !in chosen }).forEachIndexed { i, metric ->

@@ -65,6 +65,8 @@ class WidgetService : Service() {
     private var shizukuHeld = false
     private var savedAt = 0L
     private var summary: String? = null
+    /** Lock-screen setting of the shown notification; hidden until the settings are read. */
+    private var lockHide = true
     @Volatile private var started = false
 
     private val screen = object : BroadcastReceiver() {
@@ -168,6 +170,7 @@ class WidgetService : Service() {
 
     private suspend fun sample(prefs: MonitorPrefs) {
         val placed = Widgets.placed(this, app.loadedWidgets())
+        val hideChanged = prefs.widgetLockHide != lockHide
         val notify = Metric.of(prefs.notifyMetrics)
         val used = (placed.flatMap { Metric.of(it.prefs.metrics) } + notify).toSet()
         // Screen off without wake_lock: no Shizuku (its helper process) until the screen is on again.
@@ -184,7 +187,11 @@ class WidgetService : Service() {
             }
             placed.forEach { renderer.render(it, data) }
             val text = notify.joinToString(" · ") { "${it.label} ${it.format(values[it])}" }.ifEmpty { "live widgets on" }
-            if (text != summary && foreground(text)) summary = text
+            if (text != summary || hideChanged) {
+                val before = lockHide
+                lockHide = prefs.widgetLockHide
+                if (foreground(text)) summary = text else lockHide = before
+            }
         }
         if (elapsed - savedAt >= SAVE_MS) {
             history.save()
@@ -235,8 +242,11 @@ class WidgetService : Service() {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(public)
+            .apply {
+                // Hidden: nothing on the lock screen. Otherwise the phone decides; the public version shows no values.
+                if (lockHide) setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                else setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
+            }
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(Widgets.open(this, NOTIFICATION_ID, Page.CONF, ConfSampler.WIDGETS_ANCHOR))
             .addAction(0, "switch off", stop)
