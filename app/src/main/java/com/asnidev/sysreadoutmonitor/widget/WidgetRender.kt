@@ -81,10 +81,13 @@ object RenderMath {
         return out
     }
 
-    /** The y range of a graph: the metric's own range for percentages, else the data's with a margin. */
-    fun range(values: FloatArray, metric: Metric): Pair<Double, Double> {
+    /**
+     * The y range of a graph: the metric's own range for percentages, else the data's with a margin.
+     * The range includes [current], because the series holds averages and can miss the latest sample.
+     */
+    fun range(values: FloatArray, metric: Metric, current: Double? = null): Pair<Double, Double> {
         if (metric.min == 0.0 && metric.max == 100.0) return 0.0 to 100.0
-        val real = values.filter { !it.isNaN() }
+        val real = withCurrent(values, current)
         if (real.isEmpty()) return metric.min to metric.max
         val lo = real.min().toDouble()
         val hi = real.max().toDouble()
@@ -92,10 +95,16 @@ object RenderMath {
         return (if (lo >= 0 && lo - pad < 0) 0.0 else lo - pad) to hi + pad
     }
 
-    /** Min and max of the real values, null when there are none. */
-    fun minMax(values: FloatArray): Pair<Float, Float>? {
-        val real = values.filter { !it.isNaN() }
+    /** Min and max of the line in the window and the current value, null when there are none. */
+    fun minMax(values: FloatArray, current: Double? = null): Pair<Float, Float>? {
+        val real = withCurrent(values, current)
         return if (real.isEmpty()) null else real.min() to real.max()
+    }
+
+    /** The real values of a series, plus [current] when it is not null and not NaN. */
+    private fun withCurrent(values: FloatArray, current: Double?): List<Float> {
+        val real = values.filter { !it.isNaN() }
+        return if (current == null || current.isNaN()) real else real + current.toFloat()
     }
 
     /** The colour of a value: green, yellow or red by its state when [byState] and the metric has one, else [accent]. */
@@ -222,7 +231,7 @@ object WidgetDraw {
         if (showRange) {
             var bx = pad
             metrics.forEachIndexed { i, m ->
-                val mm = RenderMath.minMax(series.getOrNull(i)?.values ?: FloatArray(0)) ?: return@forEachIndexed
+                val mm = RenderMath.minMax(series.getOrNull(i)?.values ?: FloatArray(0), values.getOrNull(i)) ?: return@forEachIndexed
                 val p = textPaint(textSize * 0.85f, colours[i]).apply { alpha = 0xC0 }
                 val s = "${m.format(mm.first.toDouble())}–${m.format(mm.second.toDouble())}"
                 c.drawText(s, bx, bottom, p)
@@ -245,7 +254,7 @@ object WidgetDraw {
         metrics.forEachIndexed { i, m ->
             val s = series.getOrNull(i) ?: return@forEachIndexed
             if (s.values.isEmpty()) return@forEachIndexed
-            val (lo, hi) = RenderMath.range(s.values, m)
+            val (lo, hi) = RenderMath.range(s.values, m, values.getOrNull(i))
             val span = (hi - lo).takeIf { it > 0 } ?: 1.0
             val n = s.values.size
             fun px(k: Int) = left + (right - left) * (if (n <= 1) 1f else k / (n - 1f))

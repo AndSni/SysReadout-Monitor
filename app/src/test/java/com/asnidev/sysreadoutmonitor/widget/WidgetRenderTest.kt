@@ -86,6 +86,37 @@ class WidgetRenderTest {
     }
 
     @Test
+    fun minMaxIncludesTheCurrentValue() {
+        val v = floatArrayOf(6f, 7f, nan)
+        assertEquals(3f to 7f, RenderMath.minMax(v, 3.0))
+        assertEquals(6f to 9f, RenderMath.minMax(v, 9.0))
+    }
+
+    @Test
+    fun minMaxWithOnlyTheCurrentValue() {
+        assertEquals(5f to 5f, RenderMath.minMax(FloatArray(0), 5.0))
+        assertNull(RenderMath.minMax(FloatArray(0), null))
+    }
+
+    @Test
+    fun minMaxIgnoresNaNCurrent() {
+        assertEquals(2f to 9f, RenderMath.minMax(floatArrayOf(9f, 2f), Double.NaN))
+        assertNull(RenderMath.minMax(FloatArray(0), Double.NaN))
+    }
+
+    @Test
+    fun rangeIncludesTheCurrentValue() {
+        val (lo, hi) = RenderMath.range(floatArrayOf(30f, 40f), Metric.BAT_TEMP, 50.0)
+        assertTrue("lo $lo", lo < 30.0)
+        assertTrue("hi $hi", hi > 50.0)
+        val (lo2, hi2) = RenderMath.range(floatArrayOf(30f, 40f), Metric.BAT_TEMP, 20.0)
+        assertTrue("lo $lo2", lo2 < 20.0)
+        assertTrue("hi $hi2", hi2 > 40.0)
+        // Percent metrics keep the fixed range.
+        assertEquals(0.0 to 100.0, RenderMath.range(floatArrayOf(40f), Metric.MEM, 99.0))
+    }
+
+    @Test
     fun coloursByState() {
         assertEquals(RenderMath.RED, RenderMath.colour(Metric.BAT, 10.0, byState = true, accent = 0x123456))
         assertEquals(0x123456, RenderMath.colour(Metric.BAT, 10.0, byState = false, accent = 0x123456))
