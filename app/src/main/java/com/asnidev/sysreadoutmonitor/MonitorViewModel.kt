@@ -8,7 +8,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.asnidev.sysreadoutmonitor.data.Consent
+import com.asnidev.sysreadoutmonitor.data.Feature
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.data.SwitchResult
 import com.asnidev.sysreadoutmonitor.log.Access
 import com.asnidev.sysreadoutmonitor.monitor.DnsLog
 import com.asnidev.sysreadoutmonitor.monitor.DnsVpnService
@@ -80,9 +83,9 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val p = srm.loadedPrefs()
             textSp = p.textSp
-            // Widgets are on but their service isn't running (force-stopped, or Android refused a start
+            // A background feature is on but its service isn't running (force-stopped, or Android refused a start
             // from the background): the app on screen may start it.
-            if (p.widgetsOn && WidgetService.instance == null) WidgetService.start(app)
+            if (p.serviceWanted && WidgetService.instance == null) WidgetService.start(app)
         }
         // The widget list on conf follows widgets being placed, set up and removed.
         viewModelScope.launch { srm.widgets.drop(1).collect { coordinator.poke() } }
@@ -132,11 +135,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                 if (env.missing(Access.NOTIFICATIONS) != null) ShizukuSetup.notifications(shizuku, app.packageName, user)
                 coordinator.poke()
             }
-            ConfAction.Widgets -> when {
-                !current.widgetsAccepted -> dialog = ConfDialog.DISCLAIMER
-                current.widgetsEnabled -> setWidgets(false)
-                else -> setWidgets(true)
-            }
+            ConfAction.Widgets -> setWidgets(!current.widgetsOn)
             ConfAction.WidgetWakeLock -> if (current.widgetWakeLock) update { it.copy(widgetWakeLock = false) } else dialog = ConfDialog.WAKE_LOCK
             ConfAction.WakeLockOn -> {
                 dialog = null
@@ -151,17 +150,44 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Switches the live widgets on (the disclaimer was accepted) or off; off keeps the history and the settings. */
+    /**
+     * Switches the live widgets and their readout notification on together, as 0.2.0 did, or both
+     * off. On needs the current consent: without it, the disclaimer shows and nothing changes.
+     * Off keeps the consent, the history and the settings.
+     */
     fun setWidgets(on: Boolean) {
         dialog = null
-        val app = getApplication<Application>()
-        update {
-            it.copy(
-                widgetsEnabled = on,
-                widgetsAccepted = it.widgetsAccepted || on,
-                widgetsConsentAt = if (on) srm.installedAt else it.widgetsConsentAt,
-            )
+        if (on && Consent.switch(current, Feature.WIDGETS, true) is SwitchResult.NeedsConsent) {
+            dialog = ConfDialog.DISCLAIMER
+            return
         }
+        // Each switch again on the newest settings: without the consent there, nothing switches on.
+        val features = listOf(Feature.WIDGETS, Feature.READOUT)
+        update { p -> features.fold(p) { acc, f -> (Consent.switch(acc, f, on) as? SwitchResult.Applied)?.prefs ?: acc } }
+        runWidgets(on)
+    }
+
+    /**
+     * The disclaimer's answer "accept" (and the debug extra): the only place that stores the
+     * consent. Then widgets and their readout go on, as [setWidgets] does.
+     */
+    fun acceptWidgetsConsent() {
+        dialog = null
+        val now = System.currentTimeMillis()
+        update { p ->
+            val accepted = Consent.accept(p, Feature.WIDGETS, srm.installedAt, now)
+            (Consent.switch(accepted, Feature.READOUT, true) as? SwitchResult.Applied)?.prefs ?: accepted
+        }
+        runWidgets(true)
+    }
+
+    /**
+     * Starts or stops the service after a switch. Not decided on [current]: before the settings
+     * are loaded, update() applies the change later. The status-bar value can't be on yet (no
+     * switch for it), so off stops the service.
+     */
+    private fun runWidgets(on: Boolean) {
+        val app = getApplication<Application>()
         if (on) {
             WidgetService.start(app)
         } else {

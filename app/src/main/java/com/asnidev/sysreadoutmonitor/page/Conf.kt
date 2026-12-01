@@ -1,6 +1,7 @@
 package com.asnidev.sysreadoutmonitor.page
 
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.data.ReadoutLock
 
 /** An on/off line in srm.conf. */
 enum class Setting(val key: String, val get: (MonitorPrefs) -> Boolean, val set: (MonitorPrefs, Boolean) -> MonitorPrefs) {
@@ -38,7 +39,7 @@ sealed interface ConfAction {
     data object WidgetWakeLock : ConfAction
     /** The battery warning's answer: wake the phone each minute for the history. */
     data object WakeLockOn : ConfAction
-    /** `lock_screen`: hide the notification on the lock screen, or leave it to the system. No dialog. */
+    /** `lock_screen`: hide the readout on the lock screen, or show it without values. No dialog. */
     data object WidgetLockScreen : ConfAction
     data object CloseDialog : ConfAction
     /** Add or remove a value in the notification's summary line. */
@@ -72,7 +73,7 @@ object Conf {
             p.copy(widgetIntervalSec = all[(all.indexOf(p.widgetIntervalSec) + 1) % all.size])
         }
         ConfAction.WakeLockOn -> p.copy(widgetWakeLock = true)
-        ConfAction.WidgetLockScreen -> p.copy(widgetLockHide = !p.widgetLockHide)
+        ConfAction.WidgetLockScreen -> p.copy(readoutLock = if (p.readoutLock == ReadoutLock.HIDE) ReadoutLock.NO_VALUES else ReadoutLock.HIDE)
         is ConfAction.NotifyMetric -> when {
             action.id in p.notifyMetrics -> p.copy(notifyMetrics = p.notifyMetrics - action.id)
             p.notifyMetrics.size >= MonitorPrefs.MAX_NOTIFY -> p

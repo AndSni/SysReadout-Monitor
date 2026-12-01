@@ -46,9 +46,9 @@ class SrmApp : Application() {
         scope.launch(writer) {
             val stored = store.prefs.first()
             val prefs = stored.forInstall(installedAt)
-            if (prefs.widgetsAccepted != stored.widgetsAccepted || prefs.widgetsEnabled != stored.widgetsEnabled) {
+            if (prefs.backgroundAccepted != stored.backgroundAccepted || prefs.anyFeatureOn != stored.anyFeatureOn) {
                 // Restored from another phone (or reinstalled): no consent here yet.
-                Log.i("SRM", "widget consent from another install; widgets off until accepted here")
+                Log.i("SRM", "background consent from another install; background features off until accepted here")
             }
             if (stored.widgetMapStale(installedAt)) {
                 // The widget ids belong to another install's launcher, with or without a consent.

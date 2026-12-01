@@ -22,7 +22,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.asnidev.sysreadoutmonitor.R
 import com.asnidev.sysreadoutmonitor.SrmApp
+import com.asnidev.sysreadoutmonitor.data.Consent
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.data.ReadoutLock
 import com.asnidev.sysreadoutmonitor.page.ConfSampler
 import com.asnidev.sysreadoutmonitor.page.Page
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -41,8 +43,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The live widgets and the summary notification. Runs only while the user has accepted the
- * disclaimer and switched widgets on; it stops itself as soon as that is no longer true.
+ * The live widgets and the readout notification. Runs only while the user has accepted the
+ * consent and a background feature is on ([MonitorPrefs.serviceWanted]); it stops itself as
+ * soon as that is no longer true.
  *
  * Screen on: reads the metrics in use every `interval` and redraws the widgets. Screen off:
  * no redraws, one history sample a minute (only while the phone is awake; with `wake_lock`
@@ -66,7 +69,7 @@ class WidgetService : Service() {
     private var savedAt = 0L
     private var summary: String? = null
     /** Lock-screen setting of the shown notification; hidden until the settings are read. */
-    private var lockHide = true
+    private var lock = ReadoutLock.HIDE
     @Volatile private var started = false
 
     private val screen = object : BroadcastReceiver() {
@@ -112,7 +115,7 @@ class WidgetService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!started) return START_NOT_STICKY
         when (intent?.action) {
-            ACTION_STOP -> app.updatePrefs { it.copy(widgetsEnabled = false) } // run() sees it and stops
+            ACTION_STOP -> app.updatePrefs(Consent::allOff) // run() sees it and stops; the consent stays
             else -> poke()
         }
         return START_STICKY
@@ -144,7 +147,7 @@ class WidgetService : Service() {
         try {
             while (scope.isActive) {
                 val prefs = app.loadedPrefs()
-                if (!prefs.widgetsOn) break
+                if (!prefs.serviceWanted) break
                 sample(prefs)
                 releaseTickLock()
                 val screenOn = power.isInteractive
@@ -170,9 +173,11 @@ class WidgetService : Service() {
 
     private suspend fun sample(prefs: MonitorPrefs) {
         val placed = Widgets.placed(this, app.loadedWidgets())
-        val hideChanged = prefs.widgetLockHide != lockHide
-        val notify = Metric.of(prefs.notifyMetrics)
-        val used = (placed.flatMap { Metric.of(it.prefs.metrics) } + notify).toSet()
+        // Widgets off while another feature keeps the service: they read nothing and say they are off.
+        val live = if (prefs.widgetsOn) placed else emptyList()
+        val lockChanged = prefs.readoutLock != lock
+        val notify = if (prefs.readoutOn) Metric.of(prefs.notifyMetrics) else emptyList()
+        val used = (live.flatMap { Metric.of(it.prefs.metrics) } + notify).toSet()
         // Screen off without wake_lock: no Shizuku (its helper process) until the screen is on again.
         holdShizuku(used.any { it.needsShizuku } && (power.isInteractive || prefs.widgetWakeLock))
         reader.watch(used)
@@ -185,12 +190,12 @@ class WidgetService : Service() {
                 override fun value(m: Metric) = values[m]
                 override fun series(m: Metric, windowMin: Int, points: Int) = Widgets.series(history, m, windowMin, points, epoch, elapsed)
             }
-            placed.forEach { renderer.render(it, data) }
-            val text = notify.joinToString(" · ") { "${it.label} ${it.format(values[it])}" }.ifEmpty { "live widgets on" }
-            if (text != summary || hideChanged) {
-                val before = lockHide
-                lockHide = prefs.widgetLockHide
-                if (foreground(text)) summary = text else lockHide = before
+            if (prefs.widgetsOn) placed.forEach { renderer.render(it, data) } else placed.forEach { renderer.message(it, Message.OFF) }
+            val text = notify.joinToString(" · ") { "${it.label} ${it.format(values[it])}" }.ifEmpty { WIDGETS_TEXT }
+            if (text != summary || lockChanged) {
+                val before = lock
+                lock = prefs.readoutLock
+                if (foreground(text)) summary = text else lock = before
             }
         }
         if (elapsed - savedAt >= SAVE_MS) {
@@ -243,9 +248,13 @@ class WidgetService : Service() {
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .apply {
-                // Hidden: nothing on the lock screen. Otherwise the phone decides; the public version shows no values.
-                if (lockHide) setVisibility(NotificationCompat.VISIBILITY_SECRET)
-                else setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
+                when (lock) {
+                    // Nothing on the lock screen.
+                    ReadoutLock.HIDE -> setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                    // The phone decides; the public version shows no values.
+                    ReadoutLock.NO_VALUES -> setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
+                    ReadoutLock.SHOW -> setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                }
             }
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(Widgets.open(this, NOTIFICATION_ID, Page.CONF, ConfSampler.WIDGETS_ANCHOR))
@@ -297,6 +306,8 @@ class WidgetService : Service() {
         private const val TAG = "SRM"
         private const val CHANNEL = "widgets"
         private const val PUBLIC_TEXT = "live widgets on"
+        /** The text while the readout is off (only widgets run). */
+        private const val WIDGETS_TEXT = "SR Monitor live widgets are on"
         private const val NOTIFICATION_ID = 0x5244
         const val ACTION_STOP = "com.asnidev.sysreadoutmonitor.widget.STOP"
         private const val SCREEN_OFF_MS = 60_000L

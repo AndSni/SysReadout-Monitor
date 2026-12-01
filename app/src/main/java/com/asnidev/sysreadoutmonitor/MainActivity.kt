@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
 
     // Widgets accepted: their notification needs this permission on Android 13+. They run either way.
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        vm.setWidgets(true)
+        vm.acceptWidgetsConsent()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
         vm.conf(ConfAction.CloseDialog)
         val ask = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (ask) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.setWidgets(true)
+        if (ask) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.acceptWidgetsConsent()
     }
 
     private fun dnsMonitor(on: Boolean) {
@@ -199,7 +199,8 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("run")?.let { vm.shell.submit(it) }
         if (intent.getBooleanExtra("interrupt", false)) vm.shell.interrupt()
         when (intent.getStringExtra("widgets")) {
-            "on" -> vm.setWidgets(true)
+            // Without the disclaimer, as before: a consent already given is kept as it is.
+            "on" -> if (vm.prefs.value?.consentCurrent == true) vm.setWidgets(true) else vm.acceptWidgetsConsent()
             "off" -> vm.setWidgets(false)
         }
         intent.getStringExtra("dialog")?.let { d -> vm.dialog = ConfDialog.entries.firstOrNull { it.name.equals(d, ignoreCase = true) } }

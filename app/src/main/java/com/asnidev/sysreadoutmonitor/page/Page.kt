@@ -23,10 +23,11 @@ enum class Page(val tab: String, val command: String) {
          * The pages to show, in the user's [order] (tab names; unknown ones are
          * skipped, missing ones keep their default place at the end). Conf can't
          * be hidden, or there would be no way back, and it always comes last.
+         * With every other page hidden, sys shows: the list is never empty without conf.
          */
         fun arrange(order: List<String>, hidden: Set<String>): List<Page> {
             val ordered = (order.mapNotNull(::byTab) + entries).distinct()
-            return ordered.filter { it != CONF && it.tab !in hidden } + CONF
+            return ordered.filter { it != CONF && it.tab !in hidden }.ifEmpty { listOf(SYS) } + CONF
         }
     }
 }

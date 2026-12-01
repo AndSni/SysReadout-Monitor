@@ -9,7 +9,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Brings the widget service back after a reboot or an app update, and only when the user
- * has accepted the disclaimer and widgets are on. Also takes the `wake_lock` alarm.
+ * has accepted the consent and a background feature is on. Also takes the `wake_lock` alarm.
  */
 class BootReceiver : BroadcastReceiver() {
 
@@ -20,7 +20,7 @@ class BootReceiver : BroadcastReceiver() {
                 SrmApp.of(context).scope.launch {
                     try {
                         val prefs = withTimeoutOrNull(LOAD_MS) { SrmApp.of(context).loadedPrefs() }
-                        if (prefs?.widgetsOn == true) WidgetService.start(context)
+                        if (prefs?.serviceWanted == true) WidgetService.start(context)
                     } finally {
                         pending.finish()
                     }

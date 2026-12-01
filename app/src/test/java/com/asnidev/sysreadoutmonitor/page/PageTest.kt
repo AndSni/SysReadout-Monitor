@@ -23,4 +23,11 @@ class PageTest {
     fun confIsAlwaysShownAndLast() {
         assertEquals(listOf(Page.SYS, Page.CONF), Page.arrange(listOf("conf", "sys"), Page.entries.map { it.tab }.toSet() - "sys"))
     }
+
+    @Test
+    fun everythingHiddenShowsSys() {
+        val all = Page.entries.map { it.tab }.toSet()
+        assertEquals(listOf(Page.SYS, Page.CONF), Page.arrange(emptyList(), all))
+        assertEquals(listOf(Page.SYS, Page.CONF), Page.arrange(listOf("journal"), all - "conf"))
+    }
 }

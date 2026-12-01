@@ -4,6 +4,7 @@ import android.provider.Settings
 import com.asnidev.sysreadoutmonitor.BuildConfig
 import com.asnidev.sysreadoutmonitor.SrmApp
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.data.ReadoutLock
 import com.asnidev.sysreadoutmonitor.log.Access
 import com.asnidev.sysreadoutmonitor.monitor.DnsLog
 import com.asnidev.sysreadoutmonitor.monitor.NotifLog
@@ -196,12 +197,18 @@ class ConfSampler(private val env: Env) : PageSampler {
         out[out.lastIndex] = out.last().copy(anchor = WIDGETS_ANCHOR)
         note("live values on the home screen and in a notification. while on, SR Monitor runs in the background and uses some battery.")
         set("enabled", link(if (m.widgetsOn) "on" else "off", Tap.Conf(ConfAction.Widgets)))
-        if (m.widgetsOn && WidgetService.instance == null) note("switched on, but not running yet: android may not allow it to start until the app was open")
+        if (m.serviceWanted && WidgetService.instance == null) note("switched on, but not running yet: android may not allow it to start until the app was open")
         set("interval", link("${m.widgetIntervalSec}s", Tap.Conf(ConfAction.WidgetInterval)))
         note("while the screen is on: 2, 5, 10 or 30 s. screen off: no redraws, a history sample each minute")
         set("wake_lock", link(if (m.widgetWakeLock) "on" else "off", Tap.Conf(ConfAction.WidgetWakeLock)))
         note("off: while the phone sleeps deeply nothing is sampled, and graphs show a gap. on: an alarm wakes it each minute for one sample")
-        set("lock_screen", link(if (m.widgetLockHide) "hide" else "system", Tap.Conf(ConfAction.WidgetLockScreen)))
+        val lock = when (m.readoutLock) {
+            ReadoutLock.HIDE -> "hide"
+            ReadoutLock.NO_VALUES -> "system"
+            // Values on the lock screen whatever the phone's setting; a tap goes back to hide.
+            ReadoutLock.SHOW -> "show"
+        }
+        set("lock_screen", link(lock, Tap.Conf(ConfAction.WidgetLockScreen)))
         note("hide: the notification does not show on the lock screen. system: it shows there, and the phone's own lock-screen setting decides whether values show")
         val chosen = m.notifyMetrics
         val spans = ArrayList<Span>()

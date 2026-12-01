@@ -162,7 +162,7 @@ object Widgets {
             return
         }
         val prefs = app.loadedPrefs()
-        if (prefs.widgetsOn && WidgetService.start(context)) return
+        if (prefs.serviceWanted && WidgetService.start(context)) return
         val renderer = WidgetRenderer(context)
         placed(context, app.loadedWidgets()).forEach { w ->
             renderer.message(w, if (prefs.widgetsOn) Message.PAUSED else Message.OFF)
