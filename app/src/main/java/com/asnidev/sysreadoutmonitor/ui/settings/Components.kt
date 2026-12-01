@@ -21,6 +21,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -45,6 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +65,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 
 /** Side padding of rows and text (spec 2.5). */
@@ -88,8 +94,11 @@ fun SettingsScaffold(
 ) {
     Scaffold(
         topBar = {
+            // A long title (Permissions and Shizuku) needs two lines at a large font: grow the bar.
+            val large = LocalDensity.current.fontScale > SEGMENTS_MAX_FONT_SCALE
             TopAppBar(
-                title = { Text(title, modifier = Modifier.semantics { heading() }) },
+                expandedHeight = if (large) 112.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
+                title = { Text(title, maxLines = 2, modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onUp, modifier = Modifier.size(Target)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate up")
@@ -344,7 +353,7 @@ fun StatusWord(ok: Boolean, text: String, modifier: Modifier = Modifier) {
             if (ok) Icons.Filled.Check else Icons.Filled.Warning,
             contentDescription = null,
             tint = if (ok) MaterialTheme.colorScheme.primary else colour,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(with(LocalDensity.current) { 18.sp.toDp() }),
         )
         Spacer(Modifier.width(4.dp))
         Text(text, style = MaterialTheme.typography.labelLarge, color = colour)
@@ -370,6 +379,43 @@ fun StatusCard(text: String, actionLabel: String, onAction: () -> Unit) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         Button(onClick = onAction, modifier = Modifier.heightIn(min = Target)) { Text(actionLabel) }
+    }
+}
+
+/** A group of rows on one raised surface (spec 2.6: "card"). Rows keep their own 56 to 72 dp height. */
+@Composable
+fun SettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .padding(horizontal = SidePadding, vertical = 4.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+        content = content,
+    )
+}
+
+/**
+ * A card with a title that shows or hides its text (spec 2.6 "What this does"). The header is
+ * one 56 dp button that says "Expanded" or "Collapsed"; the arrow icon is decorative.
+ */
+@Composable
+fun ExpandCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    SettingsCard(modifier) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(role = Role.Button, onClick = { open = !open })
+                .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+                .padding(horizontal = SidePadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+            Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null)
+        }
+        if (open) content()
     }
 }
 

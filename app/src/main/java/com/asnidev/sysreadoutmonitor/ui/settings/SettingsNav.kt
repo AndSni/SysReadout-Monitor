@@ -2,6 +2,7 @@ package com.asnidev.sysreadoutmonitor.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +80,8 @@ fun SettingsHost(vm: SettingsViewModel, nav: SettingsNav, onFinish: () -> Unit) 
     BackHandler(enabled = nav.stack.size > 1, onBack = up)
 
     val route = nav.current
+    // Shizuku listeners and its helper only while a screen shows its state (security review I3).
+    SideEffect { vm.holdShizuku(route.needsShizuku) }
     holder.SaveableStateProvider(route.path) {
         when (route) {
             Route.ROOT -> CategoryList(vm, onOpen = nav::push, onUp = up)
@@ -86,7 +89,11 @@ fun SettingsHost(vm: SettingsViewModel, nav: SettingsNav, onFinish: () -> Unit) 
             Route.DISPLAY_PAGES -> PagesScreen(vm, onUp = up)
             Route.ABOUT -> AboutScreen(vm, onOpen = nav::push, onUp = up)
             Route.ABOUT_FONT -> FontLicenceScreen(onUp = up)
-            // Built in later phases (plan phases 3 and 4).
+            Route.ACCESS -> AccessScreen(vm, onOpen = nav::push, onUp = up)
+            Route.ACCESS_SHIZUKU -> ShizukuScreen(vm, onUp = up)
+            Route.DNS -> DnsScreen(vm, onOpen = nav::push, onUp = up)
+            Route.JOURNAL -> JournalScreen(vm, onOpen = nav::push, onUp = up)
+            // The background group comes in phase 4.
             else -> LaterScreen(route, onUp = up)
         }
     }

@@ -1,10 +1,8 @@
 package com.asnidev.sysreadoutmonitor
 
 import android.Manifest
-import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -16,21 +14,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
-import com.asnidev.sysreadoutmonitor.log.Access
-import com.asnidev.sysreadoutmonitor.monitor.DnsVpnService
-import com.asnidev.sysreadoutmonitor.monitor.NotifListener
 import com.asnidev.sysreadoutmonitor.monitor.ShizukuState
 import com.asnidev.sysreadoutmonitor.page.ConfAction
 import com.asnidev.sysreadoutmonitor.page.ConfDialog
-import com.asnidev.sysreadoutmonitor.page.ConfSampler
 import com.asnidev.sysreadoutmonitor.page.Page
 import com.asnidev.sysreadoutmonitor.term.Tap
+import com.asnidev.sysreadoutmonitor.ui.Grants
 import com.asnidev.sysreadoutmonitor.ui.MonitorScreen
 import com.asnidev.sysreadoutmonitor.ui.settings.Route
 import com.asnidev.sysreadoutmonitor.ui.settings.SettingsActivity
@@ -41,19 +35,15 @@ class MainActivity : ComponentActivity() {
 
     private val vm: MonitorViewModel by viewModels()
 
-    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        vm.resumed()
-    }
-
-    // Android's one-time "allow this VPN?" dialog for the DNS monitor.
-    private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) vm.setDnsMonitor(true)
-    }
-
-    // Widgets accepted: their notification needs this permission on Android 13+. They run either way.
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        vm.acceptWidgetsConsent()
-    }
+    // The page links' grant flows, shared with the settings. Widgets accepted: their notification
+    // needs the permission on Android 13+; they run whatever the answer.
+    private val grants = Grants(
+        this,
+        onChanged = { vm.resumed() },
+        onShizuku = { shizuku() },
+        onDnsMonitor = { on -> vm.setDnsMonitor(on) },
+        onNotificationsAnswered = { vm.acceptWidgetsConsent() },
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
@@ -103,10 +93,11 @@ class MainActivity : ComponentActivity() {
             is Tap.Goto -> vm.jump(tap.page, tap.anchor)
             is Tap.Track -> vm.track(tap.address)
             is Tap.Intent -> open(Intent(tap.action))
-            is Tap.Grant -> grant(tap.access)
+            is Tap.Grant -> grants.grant(tap.access)
             is Tap.Conf -> vm.conf(tap.action)
-            is Tap.DnsMonitor -> dnsMonitor(tap.on)
-            Tap.AppSettings -> open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            is Tap.DnsMonitor -> grants.vpn(tap.on)
+            Tap.AppSettings -> grants.appSettings()
+            is Tap.Settings -> open(SettingsActivity.intent(this, Route.parse(tap.route)))
             is Tap.Url -> open(Intent(Intent.ACTION_VIEW, Uri.parse(tap.url)))
             is Tap.WidgetsConsent -> if (tap.accept) acceptWidgets() else vm.conf(ConfAction.CloseDialog)
             is Tap.ConfigureWidget -> open(
@@ -119,62 +110,15 @@ class MainActivity : ComponentActivity() {
         vm.conf(ConfAction.CloseDialog)
         val ask = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (ask) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.acceptWidgetsConsent()
-    }
-
-    private fun dnsMonitor(on: Boolean) {
-        if (!on) return vm.setDnsMonitor(false)
-        val ask = DnsVpnService.consentIntent(this)
-        if (ask == null) {
-            vm.setDnsMonitor(true)
-        } else {
-            // Some builds have no VPN consent screen; there the monitor just stays off.
-            try {
-                vpnConsent.launch(ask)
-            } catch (_: ActivityNotFoundException) {
-            }
-        }
-    }
-
-    /** The same grant flows as the launcher: nothing is asked for until the user taps what needs it. */
-    private fun grant(access: Access) {
-        when (access) {
-            Access.NONE -> Unit
-            Access.USAGE -> open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            Access.NOTIFICATIONS -> notificationAccess()
-            Access.SHIZUKU -> {
-                shizuku()
-            }
-            else -> runtime(access)
-        }
-    }
-
-    private fun runtime(access: Access) {
-        val permissions = access.permissions
-        if (permissions.isEmpty()) return
-        // After two refusals Android stops showing the dialog; then only the app's settings can grant it.
-        val blocked = access in vm.asked && permissions.none { shouldShowRequestPermissionRationale(it) }
-        if (blocked) {
-            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-        } else {
-            vm.asked += access
-            askPermissions.launch(permissions.toTypedArray())
-        }
-    }
-
-    private fun notificationAccess() {
-        val component = ComponentName(this, NotifListener::class.java).flattenToString()
-        val direct = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-            open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component))
-        if (!direct) open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        if (ask) grants.askNotificationPermission() else vm.acceptWidgetsConsent()
     }
 
     private fun shizuku() = lifecycleScope.launch {
         val bridge = vm.shizuku
         bridge.refreshNow()
-        val guide = { vm.jump(Page.CONF, ConfSampler.SHIZUKU_ANCHOR) }
+        // The setup steps in settings, before sending anyone to a download page.
+        val guide = { open(SettingsActivity.intent(this@MainActivity, Route.ACCESS_SHIZUKU)) }
         when (bridge.state.value) {
-            // What Shizuku is and how to set it up, step by step, before sending anyone to a download page.
             ShizukuState.NOT_INSTALLED, ShizukuState.UNSUPPORTED, ShizukuState.OFF -> guide()
             // Starting it is up to the user (wireless debugging, adb or root), in the Shizuku app.
             ShizukuState.NOT_RUNNING -> if (!bridge.openApp()) guide()

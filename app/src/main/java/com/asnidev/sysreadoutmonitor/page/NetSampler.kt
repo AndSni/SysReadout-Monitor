@@ -124,7 +124,7 @@ class NetSampler(private val env: Env) : PageSampler {
     }
 
     private fun lookups(): List<Line> {
-        if (!DnsLog.running.value) return listOf(needs("needs the dns monitor, tap to set it up", Tap.Goto(Page.CONF)))
+        if (!DnsLog.running.value) return listOf(needs("needs the dns monitor, tap to set it up", Tap.Settings("dns")))
         val since = System.currentTimeMillis() - 15 * 60_000L
         // Reverse lookups (…in-addr.arpa) are tools resolving IPs, not apps reaching servers.
         val recent = DnsLog.since(since).filter { it.name.isNotEmpty() && !it.name.endsWith(".arpa") }

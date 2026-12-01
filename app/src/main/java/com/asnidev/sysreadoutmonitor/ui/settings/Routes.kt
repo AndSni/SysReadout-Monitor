@@ -26,6 +26,12 @@ enum class Route(val path: String, val title: String) {
     ABOUT("about", "About"),
     ABOUT_FONT("about/font", "Font licence");
 
+    /**
+     * The screen shows the live Shizuku state, so settings hold the Shizuku bridge while it is
+     * on top. Other screens leave it alone (no listeners, no helper process for them).
+     */
+    val needsShizuku: Boolean get() = this == ACCESS || this == ACCESS_SHIZUKU || this == DNS
+
     /** One level up; null only for [ROOT]. */
     val parent: Route?
         get() = if (this == ROOT) null else byPath(path.substringBeforeLast('/', "")) ?: ROOT
@@ -47,6 +53,14 @@ enum class Route(val path: String, val title: String) {
 
         /** The back stack for a deep link: the category list first, [route] last. */
         fun stackFor(route: Route): List<Route> = generateSequence(route) { it.parent }.toList().asReversed()
+
+        /**
+         * The data URI of a settings intent: one per route and feature. PendingIntents compare
+         * the data but not the extras, so without it two deep links with the same request code
+         * would be one PendingIntent, and the second would open the first one's screen.
+         */
+        fun linkUri(route: Route, feature: Feature?): String =
+            "srm-settings://open/" + route.path + (feature?.let { "?feature=" + it.name.lowercase() } ?: "")
 
         /** The feature of `EXTRA_FEATURE` (`widgets`, `status`, `readout`); anything else is none. */
         fun feature(s: String?): Feature? = Feature.entries.firstOrNull { it.name.equals(s?.trim(), ignoreCase = true) }

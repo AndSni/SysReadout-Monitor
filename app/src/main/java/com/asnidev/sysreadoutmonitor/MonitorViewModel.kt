@@ -60,8 +60,6 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     /** Live text size; saved when a pinch ends. */
     var textSp by mutableFloatStateOf(MonitorPrefs.DEFAULT_SP)
 
-    /** Runtime permissions already asked for in this session (see MainActivity.runtime). */
-    val asked = HashSet<Access>()
 
     /** A page to switch to (debug extra, or a tap that leads to another page), and a line on it to show. */
     var pendingJump by mutableStateOf<Page?>(null)

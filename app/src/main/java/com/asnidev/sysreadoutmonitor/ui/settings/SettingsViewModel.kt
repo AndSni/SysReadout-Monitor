@@ -1,18 +1,33 @@
 package com.asnidev.sysreadoutmonitor.ui.settings
 
 import android.app.Application
+import android.os.Process
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.asnidev.sysreadoutmonitor.BuildConfig
 import com.asnidev.sysreadoutmonitor.SrmApp
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.monitor.DnsLog
+import com.asnidev.sysreadoutmonitor.monitor.DnsVpnService
 import com.asnidev.sysreadoutmonitor.monitor.ShizukuBridge
+import com.asnidev.sysreadoutmonitor.monitor.ShizukuSetup
+import com.asnidev.sysreadoutmonitor.monitor.UsageSource
+import com.asnidev.sysreadoutmonitor.monitor.userOf
 import com.asnidev.sysreadoutmonitor.monitor.ShizukuState
 import com.asnidev.sysreadoutmonitor.page.Page
 import com.asnidev.sysreadoutmonitor.page.PageOrder
 import com.asnidev.sysreadoutmonitor.widget.WidgetPrefs
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * The settings screens' state. The settings and the widget map are the process's one copy in
@@ -29,9 +44,26 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** The placed widgets' settings by appWidgetId; null until loaded. */
     val widgets: StateFlow<Map<Int, WidgetPrefs>?> = srm.widgets
 
-    /** The process's Shizuku bridge, held while settings are open; released in [onCleared]. */
-    val shizuku: ShizukuBridge = srm.acquireShizuku()
-    val shizukuState: StateFlow<ShizukuState> = shizuku.state
+    private val bridge = MutableStateFlow<ShizukuBridge?>(null)
+
+    /**
+     * The process's Shizuku bridge while a screen that shows its state is on top
+     * ([Route.needsShizuku], see [holdShizuku]); null on the other screens.
+     */
+    val shizuku: ShizukuBridge? get() = bridge.value
+
+    /**
+     * The live Shizuku state; null while it is not known: the bridge is not held yet (it is taken
+     * after the first frame), or its first check still runs. A held bridge reports OFF only
+     * before that check, so OFF here is "checking" too, never a state to show.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val shizukuState: StateFlow<ShizukuState?> = bridge
+        .flatMapLatest { b -> b?.state?.map { s -> s.takeIf { it != ShizukuState.OFF } } ?: flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Shizuku runs through Sui (root). */
+    val shizukuIsSui: Boolean get() = bridge.value?.isSui == true
 
     private val _resumes = MutableStateFlow(0)
 
@@ -76,13 +108,68 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         return SettingsText.confText(p, widgets.value.orEmpty(), version)
     }
 
+    /**
+     * Holds the Shizuku bridge while [wanted] (one acquire at most, so calling it again on each
+     * composition, also after a rotation, changes nothing). The host calls it with the route on
+     * top; [onCleared] lets go when the activity finishes.
+     */
+    fun holdShizuku(wanted: Boolean) {
+        val held = bridge.value
+        if (wanted && held == null) {
+            bridge.value = srm.acquireShizuku()
+        } else if (!wanted && held != null) {
+            bridge.value = null
+            srm.releaseShizuku()
+        }
+    }
+
+    /**
+     * The Shizuku card's buttons, except the download page (the screen opens that link).
+     * The bridge is held on the screen that shows the card; without it nothing happens.
+     */
+    fun shizukuAction(action: ShizukuAction) {
+        val b = bridge.value ?: return
+        when (action) {
+            ShizukuAction.INSTALL, ShizukuAction.UPDATE -> Unit
+            ShizukuAction.OPEN_APP -> b.openApp()
+            ShizukuAction.ALLOW -> b.requestPermission()
+            ShizukuAction.RESTART_HELPER -> b.restartHelper()
+            ShizukuAction.GRANT_ACCESS -> viewModelScope.launch {
+                val app = getApplication<Application>()
+                val user = userOf(Process.myUid())
+                // Each one only if missing: the same as the conf page's 4_access.
+                if (!UsageSource(app).hasAccess()) ShizukuSetup.usage(b, app.packageName, user)
+                if (app.packageName !in NotificationManagerCompat.getEnabledListenerPackages(app)) {
+                    ShizukuSetup.notifications(b, app.packageName, user)
+                }
+                _resumes.update { it + 1 }
+            }
+        }
+    }
+
+    /** The DNS monitor's switch, after Android's VPN consent ([com.asnidev.sysreadoutmonitor.ui.Grants.vpn]). */
+    fun setDnsMonitor(on: Boolean) {
+        update { it.copy(dnsVpn = on) }
+        val app = getApplication<Application>()
+        if (on) DnsVpnService.start(app) else DnsVpnService.stop(app)
+        _resumes.update { it + 1 }
+    }
+
+    /** The DNS monitor runs (it can be switched on and still not run: another VPN took over). */
+    val dnsRunning: StateFlow<Boolean> = DnsLog.running
+
     /** The activity is in front again (also back from Android's settings or the Shizuku app). */
     fun resumed() {
-        shizuku.refresh()
+        bridge.value?.refresh()
+        _resumes.update { it + 1 }
+    }
+
+    /** An answer came back from a dialog: read the access states again. */
+    fun accessChanged() {
         _resumes.update { it + 1 }
     }
 
     override fun onCleared() {
-        srm.releaseShizuku()
+        holdShizuku(false)
     }
 }

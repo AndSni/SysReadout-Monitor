@@ -11,6 +11,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
 import java.util.Locale
 
@@ -21,15 +23,36 @@ fun CategoryList(vm: SettingsViewModel, onOpen: (Route) -> Unit, onUp: () -> Uni
     SettingsScaffold(Route.ROOT.title, onUp) {
         // The status card (spec 6.2) comes with the background group in phase 4.
         CategoryRow(Route.DISPLAY.title, prefs?.let(::displaySummary), onClick = { onOpen(Route.DISPLAY) }, icon = Icons.AutoMirrored.Filled.List)
-        // The background group (2 to 4) comes in phase 4; access, DNS and the journal in phase 3.
+        // The background group (2 to 4) comes in phase 4.
         listOf(
             Route.WIDGETS to Icons.Filled.Home,
             Route.NOTIFICATIONS to Icons.Filled.Notifications,
             Route.BACKGROUND to Icons.Filled.Refresh,
-            Route.ACCESS to Icons.Filled.Lock,
-            Route.DNS to Icons.Filled.Search,
-            Route.JOURNAL to Icons.Filled.DateRange,
         ).forEach { (r, icon) -> CategoryRow(r.title, LATER, onClick = { onOpen(r) }, icon = icon) }
+        val grants = LocalGrants.current
+        val resumes by vm.resumes.collectAsState()
+        val dnsRunning by vm.dnsRunning.collectAsState()
+        // The rows again on each resume; the Shizuku binder check on IO (no bridge for the list).
+        val granted = remember(resumes) { AccessState.summary(grants.rows()) }
+        val shizukuAllowed = rememberShizukuAllowed(resumes)
+        val access = granted + when (shizukuAllowed) {
+            null -> ""
+            true -> " · Shizuku connected"
+            false -> " · Shizuku not connected"
+        }
+        CategoryRow(Route.ACCESS.title, access, onClick = { onOpen(Route.ACCESS) }, icon = Icons.Filled.Lock)
+        CategoryRow(
+            Route.DNS.title,
+            prefs?.let { "DNS monitor " + DnsState.of(it.dnsVpn, dnsRunning).summary },
+            onClick = { onOpen(Route.DNS) },
+            icon = Icons.Filled.Search,
+        )
+        CategoryRow(
+            Route.JOURNAL.title,
+            prefs?.let { "${JournalSource.countOn(it)} of ${JournalSource.TOTAL} sources on" },
+            onClick = { onOpen(Route.JOURNAL) },
+            icon = Icons.Filled.DateRange,
+        )
         CategoryRow(Route.ABOUT.title, "Version ${vm.version}", onClick = { onOpen(Route.ABOUT) }, icon = Icons.Filled.Info)
     }
 }

@@ -5,17 +5,21 @@ import android.app.TaskStackBuilder
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.asnidev.sysreadoutmonitor.data.Feature
+import com.asnidev.sysreadoutmonitor.ui.Grants
 
 /**
  * The native settings (spec part A). Not exported: other apps can't open it, and our own
@@ -25,6 +29,13 @@ import com.asnidev.sysreadoutmonitor.data.Feature
 class SettingsActivity : ComponentActivity() {
 
     private val vm: SettingsViewModel by viewModels()
+
+    /** The grant flows; the same as the pages use. Shizuku has its own card on the access screen. */
+    private val grants = Grants(
+        this,
+        onChanged = { vm.accessChanged() },
+        onDnsMonitor = { on -> vm.setDnsMonitor(on) },
+    )
 
     /** A deep link that arrived while the activity was open; the nav takes it, then it is cleared. */
     private var link by mutableStateOf<Link?>(null)
@@ -47,7 +58,9 @@ class SettingsActivity : ComponentActivity() {
                         link = null
                     }
                 }
-                SettingsHost(vm, nav, onFinish = ::finish)
+                CompositionLocalProvider(LocalGrants provides grants) {
+                    SettingsHost(vm, nav, onFinish = ::finish)
+                }
             }
         }
     }
@@ -83,6 +96,8 @@ class SettingsActivity : ComponentActivity() {
         /** Opens settings at [route] from inside the app (the gear, a page link). */
         fun intent(context: Context, route: Route = Route.ROOT, feature: Feature? = null): Intent =
             Intent(context, SettingsActivity::class.java)
+                // One data URI per route and feature, so PendingIntents for different screens never merge.
+                .setData(Uri.parse(Route.linkUri(route, feature)))
                 .putExtra(EXTRA_SETTINGS_ROUTE, route.path)
                 .apply { if (feature != null) putExtra(EXTRA_FEATURE, feature.name.lowercase()) }
 
@@ -97,3 +112,6 @@ class SettingsActivity : ComponentActivity() {
                 .getPendingIntent(requestCode, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }
+
+/** The settings activity's grant flows, for the screens that ask for access. */
+val LocalGrants = staticCompositionLocalOf<Grants> { error("LocalGrants: only inside SettingsActivity") }

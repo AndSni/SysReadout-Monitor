@@ -58,4 +58,18 @@ class RoutesTest {
         assertNull(Route.feature(""))
         assertNull(Route.feature("shell"))
     }
+
+    @Test
+    fun onlyTheScreensWithTheLiveShizukuStateHoldIt() {
+        assertEquals(setOf(Route.ACCESS, Route.ACCESS_SHIZUKU, Route.DNS), Route.entries.filter { it.needsShizuku }.toSet())
+    }
+
+    @Test
+    fun everyRouteAndFeatureHasItsOwnLinkUri() {
+        val uris = Route.entries.flatMap { r -> (Feature.entries + null).map { f -> Route.linkUri(r, f) } }
+        assertEquals(uris.size, uris.toSet().size)
+        assertEquals("srm-settings://open/", Route.linkUri(Route.ROOT, null))
+        assertEquals("srm-settings://open/access/shizuku", Route.linkUri(Route.ACCESS_SHIZUKU, null))
+        assertEquals("srm-settings://open/background/consent?feature=widgets", Route.linkUri(Route.BACKGROUND_CONSENT, Feature.WIDGETS))
+    }
 }

@@ -9,8 +9,11 @@ sealed interface Tap {
     /** Ask for what [access] needs: a runtime permission, a settings screen or Shizuku's dialog. */
     data class Grant(val access: Access) : Tap
 
-    /** Switch to another page, e.g. conf for the DNS monitor's explanation, scrolled to the line with [anchor]. */
+    /** Switch to another page, e.g. a page a value belongs to, scrolled to the line with [anchor]. */
     data class Goto(val page: Page, val anchor: String? = null) : Tap
+
+    /** Open the settings at a route (`dns`, `access/shizuku`); an unknown one opens the category list. */
+    data class Settings(val route: String) : Tap
 
     /** Follow one Bluetooth device's signal on the scan page (null stops). */
     data class Track(val address: String?) : Tap
