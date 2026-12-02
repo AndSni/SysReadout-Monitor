@@ -184,6 +184,12 @@
                 android:value="live system monitor widgets: the user switches them on and sees the values on the home screen and in the notification" />
         </service>
 
+        <!-- The notifications' "Switch off" action and their delete intent (a swipe on Android 14
+             and newer). Not exported: only SR Monitor's own PendingIntents reach it. -->
+        <receiver
+            android:name=".widget.NotifActions"
+            android:exported="false" />
+
         <!-- Restarts the widget service after a reboot or an update, only while widgets are on;
              also the optional wake_lock alarm. -->
         <receiver

@@ -403,8 +403,8 @@ fun SettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope
  * one 56 dp button that says "Expanded" or "Collapsed"; the arrow icon is decorative.
  */
 @Composable
-fun ExpandCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
+fun ExpandCard(title: String, modifier: Modifier = Modifier, startOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable { mutableStateOf(startOpen) }
     SettingsCard(modifier) {
         Row(
             Modifier

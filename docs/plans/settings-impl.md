@@ -743,3 +743,5 @@ Put screenshots in the session scratchpad, not in the repository.
    to the owner and get approval first.
 2. Update the in-app About section (`ui/settings/AboutScreen.kt`): version, what is new in 0.2.0,
    links (repository, manual, launcher), licences.
+
+- L10 (low): with lock mode "Hide", some OEM lock screens or always-on displays may still show the status-bar icon with its number. Test on a real phone with a lock. If the number shows, draw an icon with no value while the screen is locked, or add a note to the setting.

@@ -198,6 +198,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** Call right before `Grants.askNotificationPermission()` for [f]. */
     fun waitForNotifications(f: Feature) {
         waitingForNotifications = f
+        // The service must not switch the feature off while Android's dialog waits for the answer.
+        Background.notificationAskAt = android.os.SystemClock.elapsedRealtime()
     }
 
     /**
@@ -207,6 +209,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun notificationsAnswered(granted: Boolean) {
         val f = waitingForNotifications
         waitingForNotifications = null
+        Background.notificationAskAt = 0L
         _resumes.update { it + 1 }
         if (granted || f == null || f == Feature.WIDGETS) return
         Background.setFeature(getApplication(), f, false)

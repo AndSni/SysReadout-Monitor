@@ -48,7 +48,7 @@ fun CategoryList(vm: SettingsViewModel, onOpen: (Route) -> Unit, onUp: () -> Uni
         )
         CategoryRow(
             Route.NOTIFICATIONS.title,
-            prefs?.let { p -> "Permanent readout " + if (p.readoutOn && p.backgroundAccepted) "on" else "off" },
+            prefs?.let(::notificationsSummary),
             onClick = { onOpen(Route.NOTIFICATIONS) },
             icon = Icons.Filled.Notifications,
         )
@@ -96,8 +96,14 @@ fun placedText(n: Int): String = when (n) {
 fun dismissedText(notice: String): String? = when (notice) {
     "status" -> "You swiped the status-bar value away, so it is off."
     "readout" -> "You swiped the permanent readout away, so it is off."
+    Background.NOTICE_BLOCKED -> "Notifications are blocked, so the status-bar value and the readout are off."
     else -> null
 }
+
+/** "Status-bar value on · Readout off" (spec 6.2). */
+fun notificationsSummary(p: MonitorPrefs): String =
+    "Status-bar value " + (if (p.statusOn && p.backgroundAccepted) "on" else "off") +
+        " · Readout " + (if (p.readoutOn && p.backgroundAccepted) "on" else "off")
 
 /** "12 sp text, refresh every 2 s". */
 fun displaySummary(p: MonitorPrefs): String = "${spText(p.textSp)} text, refresh every ${p.intervalSec} s"

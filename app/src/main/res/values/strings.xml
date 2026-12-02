@@ -8,6 +8,11 @@
     <string name="widget_gauge_desc">One live value as a gauge</string>
     <string name="widget_graph_desc">One or two values as a graph over 15 minutes to 24 hours</string>
     <string name="widget_config_label">SR Monitor widget</string>
-    <string name="widget_channel">Live widgets</string>
-    <string name="widget_channel_desc">The permanent, silent notification while live widgets are on</string>
+    <!-- Notification channels (spec 4.2). "widgets" is the readout's id since 0.2.0. -->
+    <string name="channel_status">Status-bar value</string>
+    <string name="channel_status_desc">One live number as the icon in the status bar</string>
+    <string name="channel_readout">Live readout</string>
+    <string name="channel_readout_desc">The permanent, silent notification with your chosen values</string>
+    <string name="channel_service">Background service</string>
+    <string name="channel_service_desc">Shows while only the live widgets run in the background</string>
 </resources>

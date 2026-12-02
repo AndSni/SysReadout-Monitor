@@ -81,4 +81,43 @@ class BackgroundTest {
         assertTrue(ReadoutText.lockNote(ReadoutLock.NO_VALUES)!!.contains("unless your phone hides"))
         assertNull(ReadoutText.lockNote(ReadoutLock.HIDE))
     }
+
+    @Test
+    fun dismissAndSwitchOffPerType() {
+        val on = MonitorPrefs(backgroundAccepted = true, consentVersion = MonitorPrefs.CONSENT_VERSION, statusOn = true, readoutOn = true, widgetsEnabled = true)
+        val s = Background.afterDismiss(on, NotifKind.STATUS)
+        assertFalse(s.statusOn)
+        assertTrue(s.readoutOn)
+        assertEquals("status", s.dismissedNotice)
+        val r = Background.afterDismiss(on, NotifKind.READOUT)
+        assertFalse(r.readoutOn)
+        assertEquals("readout", r.dismissedNotice)
+        // D3: a swipe on the minimal notification changes nothing.
+        assertEquals(on, Background.afterDismiss(on, NotifKind.SERVICE))
+        assertEquals(on.copy(statusOn = false), Background.afterSwitchOff(on, NotifKind.STATUS))
+        assertEquals(on.copy(readoutOn = false), Background.afterSwitchOff(on, NotifKind.READOUT))
+        // "Switch off" on the minimal one: everything off, the consent stays.
+        val all = Background.afterSwitchOff(on, NotifKind.SERVICE)
+        assertFalse(all.anyFeatureOn)
+        assertTrue(all.consentCurrent)
+        assertEquals("You swiped the status-bar value away, so it is off.", dismissedText("status"))
+        assertEquals(true, dismissedText(Background.NOTICE_BLOCKED)?.startsWith("Notifications are blocked"))
+    }
+
+    @Test
+    fun blockedNotificationsSwitchTheTypesOff() {
+        val now = 1_000_000L
+        assertTrue(Background.switchOffBlocked(enabled = false, statusOn = true, readoutOn = false, askAtMs = 0, nowMs = now))
+        assertTrue(Background.switchOffBlocked(enabled = false, statusOn = false, readoutOn = true, askAtMs = 0, nowMs = now))
+        // Allowed, or only widgets on: nothing to do.
+        assertFalse(Background.switchOffBlocked(enabled = true, statusOn = true, readoutOn = true, askAtMs = 0, nowMs = now))
+        assertFalse(Background.switchOffBlocked(enabled = false, statusOn = false, readoutOn = false, askAtMs = 0, nowMs = now))
+        // Android's dialog is open: wait for the answer, but not for ever.
+        assertFalse(Background.switchOffBlocked(enabled = false, statusOn = true, readoutOn = false, askAtMs = now - 5_000, nowMs = now))
+        assertTrue(Background.switchOffBlocked(enabled = false, statusOn = true, readoutOn = false, askAtMs = now - Background.ASK_GRACE_MS - 1, nowMs = now))
+        val off = Background.offForBlocked(MonitorPrefs(statusOn = true, readoutOn = true, widgetsEnabled = true))
+        assertFalse(off.statusOn || off.readoutOn)
+        assertTrue(off.widgetsEnabled)
+        assertEquals(Background.NOTICE_BLOCKED, off.dismissedNotice)
+    }
 }

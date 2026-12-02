@@ -82,7 +82,54 @@ object Background {
         Feature.READOUT -> "Permanent readout"
     }
 
+    /**
+     * A swiped-away notification (spec 4.6): the status-bar value or the readout goes off and
+     * settings say so once. The minimal service notification changes nothing (decision D3).
+     */
+    fun afterDismiss(p: MonitorPrefs, kind: NotifKind): MonitorPrefs = when (kind) {
+        NotifKind.STATUS -> p.copy(statusOn = false, dismissedNotice = kind.tag)
+        NotifKind.READOUT -> p.copy(readoutOn = false, dismissedNotice = kind.tag)
+        NotifKind.SERVICE -> p
+    }
+
+    /** "Switch off" on a notification: that type off; on the minimal one (only widgets on), everything. */
+    fun afterSwitchOff(p: MonitorPrefs, kind: NotifKind): MonitorPrefs = when (kind) {
+        NotifKind.STATUS -> p.copy(statusOn = false)
+        NotifKind.READOUT -> p.copy(readoutOn = false)
+        NotifKind.SERVICE -> Consent.allOff(p)
+    }
+
+    /** The `dismissedNotice` value when notifications were blocked while a notification type was on. */
+    const val NOTICE_BLOCKED = "blocked"
+
+    /** How long a pending notification-permission dialog keeps the service from switching the types off. */
+    const val ASK_GRACE_MS = 120_000L
+
+    /**
+     * Notifications are off for the app while the status-bar value or the readout is on: switch
+     * them off (they exist only as notifications), unless Android's dialog was opened less than
+     * [ASK_GRACE_MS] ago ([askAtMs], 0 for none) and its answer is still to come.
+     */
+    fun switchOffBlocked(enabled: Boolean, statusOn: Boolean, readoutOn: Boolean, askAtMs: Long, nowMs: Long): Boolean =
+        !enabled && (statusOn || readoutOn) && (askAtMs == 0L || nowMs - askAtMs > ASK_GRACE_MS)
+
+    fun offForBlocked(p: MonitorPrefs): MonitorPrefs = p.copy(statusOn = false, readoutOn = false, dismissedNotice = NOTICE_BLOCKED)
+
+    /** When the app opened Android's notification-permission dialog (elapsedRealtime); 0 when no answer is pending. */
+    @Volatile var notificationAskAt = 0L
+
     // Android side.
+
+    fun dismissed(context: Context, kind: NotifKind) {
+        if (kind == NotifKind.SERVICE) return
+        SrmApp.of(context).updatePrefs { afterDismiss(it, kind) }
+        sync(context)
+    }
+
+    fun switchOff(context: Context, kind: NotifKind) {
+        SrmApp.of(context).updatePrefs { afterSwitchOff(it, kind) }
+        sync(context)
+    }
 
     fun needsNotificationPermission(context: Context, f: Feature): Boolean =
         needsNotificationPermission(f, Build.VERSION.SDK_INT, NotificationManagerCompat.from(context).areNotificationsEnabled())

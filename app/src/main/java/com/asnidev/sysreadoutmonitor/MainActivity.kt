@@ -2,6 +2,7 @@ package com.asnidev.sysreadoutmonitor
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -16,6 +17,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.asnidev.sysreadoutmonitor.data.Feature
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.data.ReadoutLock
+import com.asnidev.sysreadoutmonitor.data.StatusLock
 import com.asnidev.sysreadoutmonitor.data.SwitchResult
 import com.asnidev.sysreadoutmonitor.monitor.ShizukuState
 import com.asnidev.sysreadoutmonitor.page.Page
@@ -25,6 +28,13 @@ import com.asnidev.sysreadoutmonitor.ui.MonitorScreen
 import com.asnidev.sysreadoutmonitor.ui.settings.Route
 import com.asnidev.sysreadoutmonitor.ui.settings.SettingsActivity
 import com.asnidev.sysreadoutmonitor.widget.Background
+import com.asnidev.sysreadoutmonitor.widget.Metric
+import com.asnidev.sysreadoutmonitor.widget.NotifActions
+import com.asnidev.sysreadoutmonitor.widget.NotifKind
+import com.asnidev.sysreadoutmonitor.widget.StatusIcon
+import com.asnidev.sysreadoutmonitor.widget.StatusIconRenderer
+import kotlinx.coroutines.Dispatchers
+import java.io.File
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -125,6 +135,10 @@ class MainActivity : ComponentActivity() {
      * `--es widgets on|off` and `--es readout on|off` switch those features without the consent screen
      * (on stores the consent when it is missing, as the screen's "Accept" does), `--ei widget_interval 5`
      * and `--ez widget_wake_lock true` set those settings.
+     * Notifications: `--es status <metricId|off>` (a metric id also switches it on),
+     * `--ez status_invert true|false`, `--es status_lock hide|show`, `--es readout_lock hide|no_values|show`,
+     * `--es simulate_dismiss status|readout|service` (the broadcast a swipe sends), and
+     * `--es icon_dump <text> [--ez icon_inverted true]` (writes `files/debug/icon-<text>[-inv].png`).
      */
     private fun debugExtras(intent: Intent?) {
         if (!BuildConfig.DEBUG || intent == null) return
@@ -142,6 +156,46 @@ class MainActivity : ComponentActivity() {
             if (sec in MonitorPrefs.WIDGET_INTERVALS) vm.update { it.copy(widgetIntervalSec = sec) }
         }
         if (intent.hasExtra("widget_wake_lock")) vm.update { it.copy(widgetWakeLock = intent.getBooleanExtra("widget_wake_lock", false)) }
+        debugNotifications(intent)
+    }
+
+    /** The notification extras of [debugExtras]. Debug builds only. */
+    private fun debugNotifications(intent: Intent) {
+        if (!BuildConfig.DEBUG) return
+        intent.getStringExtra("status")?.let { v ->
+            val m = Metric.byId[v]
+            when {
+                v == "off" -> debugFeature("off", Feature.STATUS)
+                m != null && StatusIcon.eligible(m) -> {
+                    vm.update { it.copy(statusMetric = m.id) }
+                    debugFeature("on", Feature.STATUS)
+                }
+            }
+        }
+        if (intent.hasExtra("status_invert")) vm.update { it.copy(statusInvertCritical = intent.getBooleanExtra("status_invert", true)) }
+        when (intent.getStringExtra("status_lock")) {
+            "hide" -> vm.update { it.copy(statusLock = StatusLock.HIDE) }
+            "show" -> vm.update { it.copy(statusLock = StatusLock.SHOW) }
+        }
+        when (intent.getStringExtra("readout_lock")) {
+            "hide" -> vm.update { it.copy(readoutLock = ReadoutLock.HIDE) }
+            "no_values" -> vm.update { it.copy(readoutLock = ReadoutLock.NO_VALUES) }
+            "show" -> vm.update { it.copy(readoutLock = ReadoutLock.SHOW) }
+        }
+        NotifKind.byTag(intent.getStringExtra("simulate_dismiss"))?.let { kind ->
+            sendBroadcast(NotifActions.intent(this, NotifActions.ACTION_DISMISSED, kind))
+        }
+        // Only digits and a minus, at most 3: it becomes part of a file name.
+        intent.getStringExtra("icon_dump")?.takeIf { Regex("-?[0-9]{1,3}|--").matches(it) }?.let { text ->
+            val inverted = intent.getBooleanExtra("icon_inverted", false)
+            lifecycleScope.launch(Dispatchers.IO) {
+                val dir = File(filesDir, "debug").apply { mkdirs() }
+                val file = File(dir, "icon-$text${if (inverted) "-inv" else ""}.png")
+                runCatching {
+                    file.outputStream().use { StatusIconRenderer().draw(text, inverted).compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+        }
     }
 
     /** `on`: the feature on, with the consent stored when missing (debug builds only, see [debugExtras]). */

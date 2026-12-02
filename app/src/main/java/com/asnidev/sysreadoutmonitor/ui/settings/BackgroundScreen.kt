@@ -167,7 +167,10 @@ fun Confirm(title: String, text: String, confirm: String, onDismiss: () -> Unit,
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { Text(text) },
+        text = {
+            FilterObscuredTouches()
+            Text(text)
+        },
         confirmButton = {
             TextButton(onClick = {
                 onDismiss()
@@ -178,6 +181,6 @@ fun Confirm(title: String, text: String, confirm: String, onDismiss: () -> Unit,
     )
 }
 
-private fun unrestricted(context: Context): Boolean =
+fun unrestricted(context: Context): Boolean =
     runCatching { context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) }
         .getOrDefault(false)
