@@ -1,0 +1,9 @@
+<resources>
+    <!-- Native settings in dark mode: the Breeze background, as the pages. -->
+    <style name="Theme.SRMonitor.Settings" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/settings_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="settings_bg">#FF232627</color>
+</resources>

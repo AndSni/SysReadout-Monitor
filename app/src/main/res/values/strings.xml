@@ -1,4 +1,18 @@
 <resources>
     <string name="app_name">SR Monitor</string>
+    <string name="settings_label">SR Monitor settings</string>
     <string name="notif_listener_label">SR Monitor notification log</string>
+    <!-- Widgets: they use the phone's default font, not Hack. -->
+    <string name="widget_placeholder">SR Monitor</string>
+    <string name="widget_digits_desc">Live values as digits: battery, memory, CPU clock, network and more</string>
+    <string name="widget_gauge_desc">One live value as a gauge</string>
+    <string name="widget_graph_desc">One or two values as a graph over 15 minutes to 24 hours</string>
+    <string name="widget_config_label">SR Monitor widget</string>
+    <!-- Notification channels (spec 4.2). "widgets" is the readout's id since 0.2.0. -->
+    <string name="channel_status">Status-bar value</string>
+    <string name="channel_status_desc">One live number as the icon in the status bar</string>
+    <string name="channel_readout">Live readout</string>
+    <string name="channel_readout_desc">The permanent, silent notification with your chosen values</string>
+    <string name="channel_service">Background service</string>
+    <string name="channel_service_desc">Shows while only the live widgets run in the background</string>
 </resources>

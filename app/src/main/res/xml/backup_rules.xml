@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: the widget history stays on the phone. -->
+<full-backup-content>
+    <exclude domain="file" path="history/" />
+</full-backup-content>

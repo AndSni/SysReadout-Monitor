@@ -13,20 +13,19 @@ enum class Page(val tab: String, val command: String) {
     STORAGE("storage", "df -h"),
     JOURNAL("journal", "journalctl -f"),
     /** Takes commands; has no sampler. */
-    SHELL("shell", "sh"),
-    CONF("conf", "nano ~/.config/srm.conf");
+    SHELL("shell", "sh");
 
     companion object {
         fun byTab(tab: String): Page? = entries.firstOrNull { it.tab == tab }
 
         /**
-         * The pages to show, in the user's [order] (tab names; unknown ones are
-         * skipped, missing ones keep their default place at the end). Conf can't
-         * be hidden, or there would be no way back, and it always comes last.
+         * The pages to show, in the user's [order] (tab names; unknown ones, such as the old
+         * `conf`, are skipped; missing ones keep their default place at the end). Never empty:
+         * with every page hidden, sys shows.
          */
         fun arrange(order: List<String>, hidden: Set<String>): List<Page> {
             val ordered = (order.mapNotNull(::byTab) + entries).distinct()
-            return ordered.filter { it != CONF && it.tab !in hidden } + CONF
+            return ordered.filter { it.tab !in hidden }.ifEmpty { listOf(SYS) }
         }
     }
 }

@@ -14,7 +14,6 @@ object Samplers {
             Page.SENSORS -> SensorsSampler(env)
             Page.STORAGE -> StorageSampler(env)
             Page.JOURNAL -> JournalSampler(env)
-            Page.CONF -> ConfSampler(env)
             Page.SHELL -> error("the shell has no sampler")
         }
     }

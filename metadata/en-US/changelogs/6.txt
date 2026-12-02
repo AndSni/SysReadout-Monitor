@@ -1,0 +1,7 @@
+New in 0.2.0:
+- Live widgets: digits, gauge and graph, in your colours.
+- Status-bar value: one live number in the status bar.
+- Permanent readout: a silent notification with your chosen values.
+- New Settings screen, opened by a gear icon on the tab strip. The conf tab is gone.
+- One consent for all background features. Each feature is off until you switch it on.
+- The lock screen shows nothing by default.

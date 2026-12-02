@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -38,7 +39,7 @@ import kotlinx.coroutines.launch
 private val PADDING = 4.dp
 
 @Composable
-fun MonitorScreen(vm: MonitorViewModel, onTap: (Tap) -> Unit) {
+fun MonitorScreen(vm: MonitorViewModel, onTap: (Tap) -> Unit, onSettings: () -> Unit) {
     val prefs = vm.prefs.collectAsState().value
     Column(Modifier.fillMaxSize().background(Breeze.background).safeDrawingPadding()) {
         if (prefs == null) return@Column // settings load in a few ms; show the empty terminal meanwhile
@@ -80,7 +81,7 @@ fun MonitorScreen(vm: MonitorViewModel, onTap: (Tap) -> Unit) {
         // changes reach us without a restart (configChanges density); the measurer is new then.
         val charWidth = remember(style, measurer) { measurer.measure("0".repeat(SAMPLE), style).size.width / SAMPLE.toFloat() }
 
-        TabStrip(pages, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
+        TabStrip(pages, pager.currentPage, onSelect = { scope.launch { pager.animateScrollToPage(it) } }, onSettings = onSettings)
         BoxWithConstraints(
             Modifier.weight(1f).fillMaxWidth().pinchToZoom(onZoom = vm::zoomBy, onEnd = vm::saveTextSize),
         ) {

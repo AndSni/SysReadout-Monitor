@@ -247,7 +247,7 @@ class JournalSampler(private val env: Env) : PageSampler {
             add(needs("notification events need notification access, tap to grant", Tap.Grant(Access.NOTIFICATIONS)))
         }
         if (m.evDns && !DnsLog.running.value) {
-            add(needs("dns events need the dns monitor, tap to set it up", Tap.Goto(Page.CONF)))
+            add(needs("dns events need the dns monitor, tap to set it up", Tap.Settings("dns")))
         }
     }
 

@@ -46,7 +46,7 @@ class WrapTest {
 
     @Test
     fun wrappingKeepsTonesAndTaps() {
-        val tap = Tap.Goto(com.asnidev.sysreadoutmonitor.page.Page.CONF)
+        val tap = Tap.Goto(com.asnidev.sysreadoutmonitor.page.Page.SCAN)
         val line = Line(listOf(Span("! needs shizuku, tap to set up", Tone.LINK, tap)), indent = 2)
         val out = Wrap.lines(line, 16)
         assertTrue(out.size > 1)

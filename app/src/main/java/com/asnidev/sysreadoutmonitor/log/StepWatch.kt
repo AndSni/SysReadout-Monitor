@@ -32,6 +32,13 @@ class StepWatch(private val context: Context) : SensorEventListener {
     fun line(): String {
         if (sensor == null) return "no step counter"
         val now = count ?: return "waiting for the step counter"
+        return "${today(now)} today  ${now.toInt()} since boot"
+    }
+
+    /** Steps since local midnight; null without a step counter or before its first reading. */
+    fun today(): Int? = count?.takeIf { sensor != null }?.let(::today)
+
+    private fun today(now: Float): Int {
         val today = LocalDate.now().toEpochDay()
         var base = store.getFloat("base", 0f)
         if (store.getLong("day", -1) != today) {
@@ -50,7 +57,7 @@ class StepWatch(private val context: Context) : SensorEventListener {
             savedLast = now
             savedAt = clock
         }
-        return "${(now - base).toInt()} today  ${now.toInt()} since boot"
+        return (now - base).toInt()
     }
 
     override fun onSensorChanged(event: SensorEvent) {

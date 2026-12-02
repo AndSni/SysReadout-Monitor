@@ -23,8 +23,8 @@ android {
         applicationId = "com.sysreadoutmonitor.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.1.4"
+        versionCode = 6
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -96,4 +96,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
 
     testImplementation("junit:junit:4.13.2")
+    // The real org.json: android.jar's copy only has stubs that throw in unit tests.
+    testImplementation("org.json:json:20240303")
 }

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.asnidev.sysreadoutmonitor.widget.WidgetPrefs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -25,6 +26,7 @@ private val Context.dataStore by preferencesDataStore(
 class SettingsStore(private val context: Context) {
 
     private val key = stringPreferencesKey("monitor")
+    private val widgetsKey = stringPreferencesKey("widgets")
 
     private val data: Flow<Preferences> = context.dataStore.data.catch { e ->
         if (e !is IOException) throw e
@@ -36,5 +38,12 @@ class SettingsStore(private val context: Context) {
 
     suspend fun update(transform: (MonitorPrefs) -> MonitorPrefs) {
         context.dataStore.edit { p -> p[key] = transform(MonitorPrefs.fromJson(p[key])).toJson() }
+    }
+
+    /** Each placed widget's settings, by appWidgetId. */
+    val widgets: Flow<Map<Int, WidgetPrefs>> = data.map { WidgetPrefs.mapFromJson(it[widgetsKey]) }
+
+    suspend fun updateWidgets(transform: (Map<Int, WidgetPrefs>) -> Map<Int, WidgetPrefs>) {
+        context.dataStore.edit { p -> p[widgetsKey] = WidgetPrefs.mapToJson(transform(WidgetPrefs.mapFromJson(p[widgetsKey]))) }
     }
 }
