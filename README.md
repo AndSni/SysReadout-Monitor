@@ -11,8 +11,10 @@ It works only while you look at it, and only for the page on screen, so it costs
 of the time. Forked from [SysReadout Launcher](https://github.com/AndSni/SysReadout-Launcher),
 which shows the same data on the home screen.
 
-Optional live home-screen widgets (digits, gauges, graphs with 24 hours of history) are off by
-default; when you switch them on, a background service keeps them up to date.
+Three optional background features are off by default: live home-screen widgets (digits, gauges,
+graphs with 24 hours of history), a live number in the status bar, and a permanent readout
+notification. You accept one background consent for all of them. When you switch one on, a
+background service keeps it up to date.
 
 <p>
 <img src="metadata/en-US/images/phoneScreenshots/01_sys.png" width="200" alt="sys page: the banner and device details">
@@ -36,11 +38,29 @@ default; when you switch them on, a background service keeps them up to date.
 | `storage` | storage meters, file systems, biggest apps |
 | `journal` | a live event log: network, power, installs, app switches, processes, connections, logcat errors, DNS lookups, notifications |
 | `shell` | type commands and see their output; as the `shell` user with Shizuku |
-| `conf` | all settings as a config file, and what each access is for |
 
-Long-press any line to copy it, pinch to zoom. Widgets: **digits**, **gauge** and **graph**, in
-your colours and the phone's own font, switched on in `conf › [widgets]`. Everything is explained in the
+Long-press any line to copy it, pinch to zoom. The **gear icon** at the end of the tab strip opens
+Settings (normal Android screens): pages and display, live widgets, notifications, background
+activity, permissions and Shizuku, DNS and names, event journal, and about.
+
+**Widgets:** **digits**, **gauge** and **graph**, in your colours and the phone's own font. Switch
+them on in Settings › Live widgets.
+
+**Notifications** (Settings › Notifications), both off by default:
+
+- **Status-bar value:** one live number (for example memory used) as the icon in the status bar.
+  It can invert at the critical level.
+- **Permanent readout:** a silent notification with up to 6 values.
+- The lock screen shows nothing by default. For the readout you can also choose "phone setting
+  decides" (no values) or "show values".
+- When you swipe a notification away, its feature switches off.
+
+Everything is explained in the
 **[user manual](docs/MANUAL.md)**.
+
+## Support
+
+SR Monitor is free. Donations are optional: [Ko-fi](https://ko-fi.com/asnidev).
 
 ## Install
 
@@ -70,16 +90,16 @@ are requested at that moment.
 | Bluetooth connect | connected devices, their battery, tracked device signal | asked when you tap it |
 | Physical activity | steps | asked when you tap it |
 | Bluetooth, Bluetooth admin (Android ≤ 11) | Bluetooth state and scanning on old Android | install-time on old Android |
-| Notifications (Android 13+) | the permanent, silent notification of the live widgets | asked when you switch widgets on |
-| Foreground service (special use), run at startup | the live widgets' service, and starting it again after a reboot or an update | install-time; used only while widgets are on |
-| Wake lock | the optional `wake_lock` widget setting: one sample a minute while the phone sleeps | install-time; used only if you switch it on |
-| [Shizuku](https://shizuku.rikka.app/) (optional) | processes, connections, per-core load, temperatures, wake locks, battery use per app, logcat, the shell as `shell` | a guided setup in `conf › [shizuku]` |
+| Notifications (Android 13+) | the status-bar value and the permanent readout | asked when you switch one of them on |
+| Foreground service (special use), run at startup | the background service of the widgets and notifications, and starting it again after a reboot or an update | install-time; used only while a background feature is on |
+| Wake lock | the optional wake lock setting (Settings › Background activity): one sample a minute while the phone sleeps | install-time; used only if you switch it on |
+| [Shizuku](https://shizuku.rikka.app/) (optional) | processes, connections, per-core load, temperatures, wake locks, battery use per app, logcat, the shell as `shell` | a guided setup in Settings › Permissions and Shizuku |
 
 ## Privacy
 
 No ads, no analytics, no tracking, no accounts. Everything is read on the phone and kept in memory
-while the app runs; only your settings are stored, and, while widgets are on, 24 hours of the
-widgets' values (on the phone only, excluded from backups). Nothing is sent anywhere: the only network use
+while the app runs; only your settings are stored, and, while background features are on, 24 hours of the
+values (on the phone only, excluded from backups). Nothing is sent anywhere: the only network use
 is the optional DNS monitor passing your apps' own lookups on to the DNS server your network
 names (never to a public resolver of our choosing), and optional reverse-DNS lookups of
 connection addresses.
@@ -130,7 +150,7 @@ Signing certificate SHA-256: `3b69c2d7c54417c453b4c676f23e36119374a68e1109c323a0
 - Look: KDE Konsole's Breeze colour scheme; the [Hack](https://github.com/source-foundry/Hack)
   font 3.003 (MIT with the Bitstream Vera licence, see
   [`app/src/main/assets/licenses`](app/src/main/assets/licenses), also in the app under
-  `conf › [about]`).
+  Settings › About).
 - [Shizuku](https://github.com/RikkaApps/Shizuku-API) API (MIT), AndroidX and Jetpack Compose
   (Apache-2.0), Kotlin (Apache-2.0).
 - The app icon is SysReadout Launcher's CRT tube; its "SM" is drawn from the glyphs of

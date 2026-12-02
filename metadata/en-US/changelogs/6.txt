@@ -1,1 +1,7 @@
-Live home-screen widgets, off by default: digits (up to 6 values), a gauge and a graph over 15 minutes to 24 hours, with 24 hours of history kept on the phone. Your colours and transparency, the phone's own font. Switch them on in conf > [widgets] after reading what they cost: a background service with a silent notification, which can also show a summary line alone. Measured on an emulator: about 0.7 % of one CPU core with 3 widgets at 2 s, almost nothing with the screen off.
+New in 0.2.0:
+- Live widgets: digits, gauge and graph, in your colours.
+- Status-bar value: one live number in the status bar.
+- Permanent readout: a silent notification with your chosen values.
+- New Settings screen, opened by a gear icon on the tab strip. The conf tab is gone.
+- One consent for all background features. Each feature is off until you switch it on.
+- The lock screen shows nothing by default.

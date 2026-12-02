@@ -35,6 +35,13 @@ fun AboutScreen(vm: SettingsViewModel, onOpen: (Route) -> Unit, onUp: () -> Unit
         CategoryRow("Font licence", "Hack 3.003 (MIT + Bitstream Vera)", onClick = { onOpen(Route.ABOUT_FONT) })
         InfoRow("Libraries", "Shizuku API (MIT); AndroidX and Kotlin (Apache-2.0)")
         LinkRow("Manual", About.MANUAL, onClick = { openUrl(context, About.MANUAL) })
+        LinkRow("Source code and issues", About.REPO, onClick = { openUrl(context, About.REPO) })
+        SectionHeader("What is new in ${vm.version}")
+        Text(
+            About.WHATS_NEW,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = SidePadding, vertical = 4.dp),
+        )
         SectionHeader("Privacy")
         Text(
             "Nothing leaves the phone.",
@@ -48,6 +55,7 @@ fun AboutScreen(vm: SettingsViewModel, onOpen: (Route) -> Unit, onUp: () -> Unit
             modifier = Modifier.padding(horizontal = SidePadding, vertical = 4.dp),
         )
         SectionHeader("Support")
+        LinkRow("Support the developer on Ko-fi", About.KOFI, onClick = { openUrl(context, About.KOFI) })
         CategoryRow(
             "Copy settings as text",
             "For a bug report. No personal data.",
@@ -80,7 +88,14 @@ fun FontLicenceScreen(onUp: () -> Unit) {
 object About {
     const val UPSTREAM = "https://github.com/AndSni/SysReadout-Launcher"
     const val MANUAL = "https://github.com/AndSni/SysReadout-Monitor/blob/main/docs/MANUAL.md"
+    const val REPO = "https://github.com/AndSni/SysReadout-Monitor"
+    const val KOFI = "https://ko-fi.com/asnidev"
     const val HACK_LICENCE = "licenses/Hack-LICENSE.md"
+
+    const val WHATS_NEW = "Live home-screen widgets: digits, gauge and graph, with 24 hours of history. " +
+        "A status-bar value and a permanent readout notification, each optional. " +
+        "Settings are now native Android screens, opened with the gear icon. " +
+        "One consent covers all background features. They are all off until you switch them on."
 
     /** MANUAL section 12. */
     const val PRIVACY = "No ads, no analytics, no tracking, no accounts. Everything is read on the phone and kept " +

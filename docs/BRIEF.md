@@ -66,14 +66,14 @@ Rename the package and every user-visible "SysReadout Launcher" string.
   `procLabel`, `uidLabel`, `shortPkg`) and its threading rule (one serial dispatcher, no locks).
 - `MainActivity.kt`, `LauncherViewModel.kt` → a normal app activity (no HOME intent filter,
   `singleTop`), a `MonitorViewModel` holding each page's state.
-- `ui/settings/*` → a single **conf** page inside the pager (see below), terminal-styled.
+- `ui/settings/*` → Android-native settings screens in `SettingsActivity`, opened by a gear icon on the tab strip (see section 14). The first plan was a `conf` page inside the pager. 0.2.0 removed it.
 
 **Drop:** everything that exists because it's a launcher or because of the launcher's styling:
 `apps/AppRepository.kt` (use `PackageManager` directly), `ui/HomeScreen.kt`, `ui/Drawer.kt`,
 `ui/EntryChip.kt`, `ui/Dialogs.kt`, `ui/LogBackdrop.kt`, `ui/Crt.kt`, `ui/Fonts.kt` (font import),
 `ui/Styled.kt`, `data/Theme.kt` (presets), `log/BannerText.kt`, `log/Feed.kt` and its test,
 `system/LockScreen.kt`, `system/LockService.kt` and its accessibility XML, `system/SystemActions.kt`
-(keep only what the conf page needs), the settings pages for appearance, CRT, lock screen, drawer,
+(keep only what the settings screens need), the settings pages for appearance, CRT, lock screen, drawer,
 gestures and hidden apps, the Haze dependency and the bundled fonts other than Hack. Manifest: drop
 the HOME/DEFAULT categories, `EXPAND_STATUS_BAR`, `REQUEST_DELETE_PACKAGES`, `SET_ALARM`,
 `SET_WALLPAPER` and the accessibility service. Keep every other permission; each is still asked
@@ -140,7 +140,7 @@ flavour text for the prompt line.
 | 5b | `scan` | `nmcli device wifi list; bluetoothctl scan on` | *Added 2026-09-25 at the user's request.* Every Wi-Fi access point (in-use `*`, dBm, % on nmcli's scale, ±dB spread and how many recent scans saw it, bars, band, channel, SSID) to find the best network, and every Bluetooth device (paired ones even when silent, then nearby named/unnamed) with dBm, %, a stronger/weaker arrow and bars, to find a lost device such as a watch. Tap a device to track it: full-width meter on top; if it's connected to the phone (and so not advertising) its signal is read over the link with GATT `readRemoteRssi`. Scans only while visible (BLE low-latency scan; Wi-Fi every 30 s, Android's limit). Needs location (Wi-Fi) and nearby devices (Bluetooth) |
 | 9 | `journal` | `journalctl -f` | the launcher's event stream: `net power bat therm mem pkg` (system), `fg svc scrn lock` (usage), `proc conn logE logW` (Shizuku), `dns` (DNS monitor), `ntf` (notifications). Newest at the bottom, auto-scrolls while at the bottom, timestamps on (dim), keys coloured by source |
 | 9b | `shell` | *(the tab takes input)* | *Added 2026-09-25 at the user's request.* A line-based shell: type a command, see its output. Runs `sh -c` in its own process group (`setsid`), as the shell user through Shizuku (the access adb has) or else as the app's own user; the prompt shows which (`[shell@…]$` / `[u0_a195@…]$`). `cd` carries over (the wrapper reports `pwd`), variables don't; no tty, so full-screen programs don't work; stdin is closed. `^C` sends SIGINT to the group, SIGKILL 0.7 s later. Keys row: `^C ↑ ↓ clear`; history with ↑/↓. A running command is stopped when the app leaves the screen. The only page with a cursor (the text field's caret) |
-| 10 | `conf` | `nano ~/.config/srm.conf` | refresh interval (1/2/5/10 s; shell-based tables at least 5 s); which pages are shown and their order; access status with grant actions (usage access, notification access, Shizuku with the start instructions, DNS monitor with its consent and caveats, each runtime permission); reverse-DNS toggle; logcat level (errors / +warnings); show notification titles; about, version, licences |
+| 10 | *(no page)* | Settings (gear icon) | **Removed in 0.2.0.** The first brief had a `conf` page here. Settings are now Android-native screens, opened by the gear icon on the tab strip: pages and display (refresh 1/2/5/10 s, shell-based tables at least 5 s, which pages show and their order); live widgets; notifications (status-bar value, permanent readout); background activity and consent; permissions and Shizuku (grant actions, guided Shizuku setup); DNS and names (DNS monitor with its consent and caveats, reverse DNS); event journal (sources, logcat level, notification titles); about (version, licences) |
 
 GPS and satellites switch the GPS on, so they run only while the `sensors` page is visible. Say so
 on the page in a dim comment line.
@@ -150,13 +150,14 @@ on the page in a dim comment line.
 - **Nothing runs while the app isn't visible**, except the optional DNS monitor and the notification
   listener, which are event-driven and cheap (the same as in the launcher), and the optional live
   widgets (issue #1, 0.2.0, plan `docs/plans/widgets.md`).
-- **Live widgets: the one exception, by the owner's decision (2026-12-01).** Off by default. Only
-  after the user accepts a disclaimer in `conf › [widgets]` does a foreground service (type
-  `specialUse`, silent notification with "switch off") run: it reads the metrics the widgets and
-  the notification use every 2/5/10/30 s (default 2 s) while the screen is on, draws nothing and
+- **Background features: the one exception, by the owner's decision (2026-12-01).** Live widgets,
+  the status-bar value and the permanent readout are each off by default. Only after the user
+  accepts the one background consent (Settings › Live widgets, Notifications or Background
+  activity) does a foreground service (type `specialUse`, silent notification with "switch off")
+  run: it reads the metrics the widgets and the notifications use every 2/5/10/30 s (default 2 s) while the screen is on, draws nothing and
   samples once a minute while it is off, keeps 24 h of history on the phone (`files/history/`,
-  excluded from backups), and takes no wake lock unless the user switches `wake_lock` on. Boot
-  and package-replaced receivers start it only while widgets are on. Widgets use the phone's font
+  excluded from backups), and takes no wake lock unless the user switches the wake lock on. Boot
+  and package-replaced receivers start it only while a background feature is on. Widgets use the phone's font
   and the user's colours; the app pages keep the Konsole style.
 - **Widget cost, measured 2026-12-01 on `sharpright_avd` (Android 14)** with 3 widgets (digits,
   gauge, 15-minute graph), launcher in front, `/proc/<pid>/stat` ticks and
@@ -186,7 +187,7 @@ Commit at the end of each milestone with the checks green.
    Screenshot each page on the emulator with the debug extras (never by tapping).
 4. **Pages 5–8** (`net`, `apps`, `sensors`, `storage`), including the per-satellite table and the
    app-size table.
-5. **Journal and conf pages**, all access and grant flows, persisted settings.
+5. **Journal page and settings screens** (first built as a `conf` page, replaced in 0.2.0), all access and grant flows, persisted settings.
 6. **Verification:** battery measurements against the targets, every page checked with the needed
    permissions granted on the emulator (then revoked), no row cut off at 20 sp.
 7. **Release** (ask the user for the repo and the go-ahead first): README, `docs/MANUAL.md`,
@@ -211,13 +212,13 @@ Commit at the end of each milestone with the checks green.
 - **Access lines** say what is missing and what a tap does: `! needs shizuku, tap to set up`
   (opens the Shizuku app), `… tap to install it`, `… permission, tap to allow`, `! needs usage
   access, tap to grant`. A runtime permission Android no longer offers (refused twice) opens the
-  app's settings instead. `! needs the dns monitor, tap to set it up` goes to conf, where the caveats
+  app's settings instead. `! needs the dns monitor, tap to set it up` opens Settings › DNS and names, where the caveats
   are.
 - **Journal:** the first visit backfills the last hour of usage events, everything the DNS and
   notification logs hold, and the last 20 logcat lines; later visits catch up from where they left
   off. Network/power/thermal/memory changes and installs that happened while away are reported
   on return. Process and connection events need a baseline, so they only appear while the page is
-  open. 500 entries kept. Each source can be switched off in conf `[journal]`.
+  open. 500 entries kept. Each source can be switched off in Settings › Event journal.
 - **Extras beyond the launcher:** nearby Wi-Fi networks as a table, per-satellite table, running
   foreground services, a `df` table (read-only system images dimmed rather than flagged as full),
   app sizes, the monitor's own CPU use in `self`.
@@ -231,16 +232,16 @@ Commit at the end of each milestone with the checks green.
   (however it wrapped; meters as drawn) with a haptic tick and a 0.6 s highlight; Android 12 and
   older also get a "copied" toast. Taps on links and scrolling are unaffected.
 - **Debug extras:** `--es run "<cmd>"` types into the shell, `--ez interrupt true` is ^C;
-  `--es page <tab>` (`--es anchor shizuku` scrolls conf to that line),
+  `--es page <tab>` (`--es anchor <name>` scrolls the page to that line),
   `--ef textsp <sp>` (not saved), `--es track <bt address>`.
-- **Opens on sys** (user request, 2026-09-25): the app starts on `sys` every time; conf
-  `remember_page = on` brings back the brief's "remembers the last page".
+- **Opens on sys** (user request, 2026-09-25): the app starts on `sys` every time; the setting
+  "Open on the last page" (Settings › Pages and display) brings back the brief's "remembers the last page".
 - **Banner** (user request): `SYSTEM READOUT MONITOR` / `- ASNIDEV INC 2026-<year> -`, centred
-  in the fastfetch-logo colour at the top of `sys`; conf `banner` switches it off.
+  in the fastfetch-logo colour at the top of `sys`; the setting "Banner on the sys page" switches it off.
 - **Shizuku is optional** (user request): every page is useful without it. Without Shizuku the
   cores show clock meters (current/max, readable by apps) instead of load, and now playing comes
-  from media sessions through notification access. Conf has a `[shizuku]` section with status and
-  three linked steps (install, start, allow); a page's `! needs shizuku (optional), tap to set it
+  from media sessions through notification access. Settings › Permissions and Shizuku has a Shizuku screen with status and
+  linked steps (install, start, allow); a page's `! needs shizuku (optional), tap to set it
   up` jumps there, `shizuku isn't running, tap to start it` opens Shizuku, `needs shizuku
   permission` asks for it. The app must survive Shizuku dying at any time: see CLAUDE.md.
 
@@ -297,7 +298,7 @@ Commit at the end of each milestone with the checks green.
   `power_supply` files are not readable on the user's phone, even as shell.
 - Scan page (user request): each access point / device as a metrics line with its name on the next
   line; the tracked device on top of the page.
-- conf `[shizuku] 4_access`: one tap grants usage and notification access through Shizuku.
+- Settings › Shizuku, step 4 ("Usage and notification access through Shizuku"): one tap grants usage and notification access through Shizuku.
 
 ## 12. 0.1.2 (2026-09-28)
 
@@ -336,3 +337,26 @@ Brought in line with SysReadout Launcher 0.2.3 and its F-Droid review (MR !50444
   with Shizuku (helper starts as shell, exec/readFile), and an R8-minified debug build through
   every page, the shell tab (`id` as uid 2000, ^C) and reverse DNS. New screenshots from the
   API 34 one (demo-mode status bar, device name "Pixel 7").
+
+## 14. 0.2.0 decisions (2026-12, branch `feature/widgets`)
+
+Plan: `docs/plans/settings-impl.md`, design: `docs/plans/settings-ux.md`.
+
+- **The `conf` page is gone.** Settings are Android-native screens in `SettingsActivity`. A gear
+  icon at the end of the tab strip opens them. There are 11 page tabs (all except `conf`).
+- **One consent for all background features.** Live widgets, the status-bar value and the
+  permanent readout are each opt-in, and all use the one background service. The user accepts
+  the consent once. "Withdraw consent" switches everything off.
+- **Two notification types.** The status-bar value is one number as a status-bar icon (eligible
+  values: battery, battery temperature, memory, swap, CPU clock, storage, CPU load, highest
+  temperature; the icon can invert at the critical level). The permanent readout shows up to 6
+  values. With both on, two notifications show. With only widgets on, one small service
+  notification shows (its channel is LOW, because Android raises a MIN channel of a foreground
+  service to LOW).
+- **Lock-screen modes.** The status-bar value: Hide or Show the number. The readout: Hide, Phone
+  setting decides (no values in the public version), or Show values. Default is Hide.
+- **Dismiss means off.** When the user swipes a notification away, its feature switches off, and
+  Settings shows a message once. A swipe of the small service notification does nothing.
+- **Fixed choices.** The widget colour palette is Konsole Breeze. The wake lock is off by
+  default. The update interval is 2, 5, 10 or 30 s. Shizuku stays optional.
+- **Debug extras** for the new features are in `CLAUDE.md`.

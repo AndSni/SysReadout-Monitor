@@ -76,9 +76,12 @@ Tones live in `term/Line.kt` (`Tone`), their colours in `ui/Breeze.kt`. Samplers
 
 **Widget exception (issue #1, 0.2.0).** The home-screen widgets are the only place without this
 style: they use the phone's default font (`Typeface.DEFAULT`) and the colours and transparency
-the user picks (the Breeze palette is offered). Their configure activity and the conf page stay in
-the Konsole style. They also are the only thing that runs in the background without being asked
-per event: only after the user accepts the disclaimer in `conf › [widgets]` (see BRIEF section 5).
+the user picks (the Breeze palette is offered). Settings are Android-native screens
+(`ui/settings/`, opened by the gear icon on the tab strip; the `conf` tab is gone) and use the
+normal Android look, not the Konsole style. The background features (widgets, status-bar value,
+permanent readout) are the only thing that runs in the background without being asked per event:
+each is opt-in, and all need the one background consent (Settings › Background activity, or the
+consent screen on the first switch-on). See BRIEF sections 5 and 14.
 
 Put every threshold in one place (a `Thresholds` object) with unit tests. Starting values:
 CPU % and memory used % warn at 70 / critical at 90; battery warn < 30 / critical < 15;
@@ -155,12 +158,21 @@ signal *very strong*/*strong* green, *medium* yellow, *weak*/*very weak*/*no sig
 - **Widgets without a launcher:** `adb shell appwidget grantbind --package com.sysreadoutmonitor.app`,
   then the debug-only `widget.DebugWidgetHost` activity binds and shows one widget of each kind
   (`--es graph mem,bat --ei window 15 --ei transparency 30`, `--ez reset true` removes them).
-  `MainActivity` takes `--es widgets on|off`, `--es dialog disclaimer|wake_lock`,
-  `--ei widget_interval 5`, `--ez widget_wake_lock true` in debug builds.
+  `MainActivity` takes `--es widgets on|off`, `--es readout on|off`, `--ei widget_interval 5`,
+  `--ez widget_wake_lock true` in debug builds (`on` stores the consent when it is missing).
+  Notification extras (debug builds only, `MainActivity.debugNotifications`):
+  `--es status <metric id>|off` (a metric that fits the icon; it switches the status-bar value on),
+  `--ez status_invert true|false`, `--es status_lock hide|show`,
+  `--es readout_lock hide|no_values|show`, `--es simulate_dismiss status|readout|service` (sends the
+  broadcast of a swipe), `--es icon_dump <text> [--ez icon_inverted true]` (writes
+  `files/debug/icon-<text>[-inv].png`; text is digits, a minus or `--`).
+  `--es settings <route> [--es feature widgets|status|readout]` opens a settings screen
+  (`SettingsActivity` is not exported; add `--activity-clear-top` with the app open).
 - **Debug aids:** in debug builds only, `MainActivity` reads intent extras to show states without
-  tapping (the launcher had `--es preview <preset>`, `--es rows a,b,c`, `--es layout feed`,
-  `--es screen settings`, `--ez snapshot true`). Do the same here, e.g. `--es page cpu`, and gate it
-  on `BuildConfig.DEBUG`.
+  tapping. Do the same here, e.g. `--es page cpu`, and gate it on `BuildConfig.DEBUG`. The extras
+  that exist: `page`, `anchor`, `textsp`, `track`, `run`, `interrupt`, `settings`, `feature`, and the
+  widget and notification extras above. The launcher's `preview`, `rows`, `layout`, `screen` and
+  `snapshot` extras do not exist here.
 - **Display size changes don't restart the activity** (`configChanges` includes `density`): anything
   measured in pixels must be remembered with the text measurer or density as a key. Test with
   `adb shell wm density 560` / `300` while the app is open, then `wm density reset`.

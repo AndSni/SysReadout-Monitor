@@ -3,8 +3,9 @@
 SysReadout Monitor (SR Monitor) shows what your phone reveals about itself on pages you swipe
 between. Each page looks like a KDE Konsole session on Fedora: a prompt with a command, then that
 command's output. The page on screen is the only one that samples, and only while the app is
-open. Optional live home-screen widgets are the one exception: when you switch them on, a
-background service keeps them up to date (see [section 10](#10-widgets)).
+open. Three optional background features are the one exception: live home-screen widgets, a
+status-bar value and a permanent readout notification. When you switch one on, a background
+service keeps it up to date (see [section 10](#10-widgets) and [section 11](#11-notifications)).
 
 1. [Moving around](#1-moving-around)
 2. [Reading a page](#2-reading-a-page)
@@ -14,19 +15,20 @@ background service keeps them up to date (see [section 10](#10-widgets)).
 6. [Access and permissions](#6-access-and-permissions)
 7. [Shizuku](#7-shizuku)
 8. [The DNS monitor](#8-the-dns-monitor)
-9. [conf](#9-conf)
+9. [Settings](#9-settings)
 10. [Widgets](#10-widgets)
-11. [Battery use](#11-battery-use)
-12. [Privacy](#12-privacy)
+11. [Notifications](#11-notifications)
+12. [Battery use](#12-battery-use)
+13. [Privacy](#13-privacy)
 
 ## 1. Moving around
 
 - **Swipe** left or right, or tap a **tab**, to change page. The app opens on `sys`
-  (`conf › remember_page` makes it open where you left it).
+  (Settings › Pages and display › "Open on the last page" makes it open where you left it).
 - **Scroll** a page up and down; nothing is ever cut off. Long lines continue on the next row,
   indented under their column.
 - **Pinch** with two fingers to change the text size, 8 to 20 sp. It's remembered;
-  `conf › text_size` sets it back to 12.
+  Settings › Pages and display › "Reset to 12" sets it back to 12.
 - **Long-press** any line to copy it. You get the whole line even when it wraps over several
   rows; it lights up for a moment when copied.
 - **Tap the first line** of a page (the prompt with the command) to pause that page, like
@@ -65,7 +67,6 @@ background service keeps them up to date (see [section 10](#10-widgets)).
 | `storage` | `df -h` | internal and removable storage, file systems (read-only system images are always full; they're greyed, not flagged), apps by size |
 | `journal` | `journalctl -f` | a live event log, newest at the bottom (see below) |
 | `shell` | | type commands, see [section 5](#5-the-shell) |
-| `conf` | `nano ~/.config/srm.conf` | the settings, see [section 9](#9-conf) |
 
 **The journal** keeps up to 500 events: network, power, battery, thermal and memory changes, apps
 installed, updated and removed (`net power bat therm mem pkg`); app switches, foreground services,
@@ -74,7 +75,7 @@ warnings from logcat (`proc conn logE logW`, Shizuku); DNS lookups (`dns`, DNS m
 notifications (`ntf`, notification access). When you come back to it, it catches up on what
 Android kept meanwhile (the last hour of usage events, the DNS and notification logs, logcat).
 Processes and connections are only seen while the page is open. Each source can be switched off in
-`conf › [journal]`.
+Settings › Event journal.
 
 ## 4. The scan page: find a network or a device
 
@@ -141,10 +142,10 @@ Nothing is asked for until you tap something that needs it.
 | Bluetooth | connected devices and their battery | permission dialog |
 | Physical activity | steps | permission dialog |
 | Shizuku | see [section 7](#7-shizuku) | the Shizuku app |
-| Notifications (Android 13+) | the notification of the live widgets | permission dialog, when you switch widgets on |
+| Notifications (Android 13+) | the status-bar value and the permanent readout | permission dialog, when you switch one of them on |
 
 If you refuse a permission twice, Android stops showing its dialog; the tap then opens SR
-Monitor's page in Android settings instead. `conf › revoke` opens it too, to take a permission back.
+Monitor's page in Android settings instead. Settings › Permissions and Shizuku › "Take a permission back" opens it too.
 
 ## 7. Shizuku
 
@@ -153,7 +154,7 @@ computer connected over adb. It's optional: every page works without it. With it
 shows processes, connections, per-core load, temperatures, wake locks, battery use per app and
 logcat, and the shell runs as `shell`.
 
-`conf › [shizuku]` walks you through it, each step a link:
+Settings › Permissions and Shizuku › Shizuku walks you through it, each step a link:
 
 1. **install**: get Shizuku from its download page (Play Store or GitHub).
 2. **start**: open Shizuku and start it. On Android 11 and newer use "Start via wireless
@@ -176,30 +177,29 @@ in the journal. It's a local VPN that routes only DNS: each lookup is noted and 
 to your network's DNS server. With no DNS server (offline), lookups go unanswered as they would
 without the monitor: there is no public fallback. Nothing else goes through it and nothing is
 sent anywhere else.
-Switch it on in `conf › dns_monitor`; Android asks once whether to allow the VPN.
+Switch it on in Settings › DNS and names; Android asks once whether to allow the VPN.
 
 - Android allows one VPN at a time, so it can't run next to another VPN.
 - If private DNS is set to a specific provider (Android settings › network › private DNS),
   lookups go straight there and the monitor sees none; set it to automatic or off.
 - Apps with their own encrypted DNS (some browsers) bypass it.
 
-## 9. conf
+## 9. Settings
 
-Settings are shown as a config file; tap a value to change it.
+The tab strip has no settings tab. Tap the **gear icon** at the end of the tab strip to open
+Settings. Settings use normal Android screens, not the terminal look. Tap the back arrow to go
+back to the pages.
 
-| Setting | What it does |
+| Screen | What it does |
 |---|---|
-| `refresh` | how often the visible page samples: 1, 2, 5 or 10 s. Shell-based tables refresh every 5 s at most, dumpsys every 10 s, battery use every 5 minutes |
-| `text_size` | tap to go back to 12 sp (pinch on any page to change it) |
-| `banner` | the SYSTEM READOUT MONITOR lines at the top of sys |
-| `remember_page` | open on the last page instead of sys |
-| pages | `[x]` shows or hides a page, `↑ ↓` move it; conf is always last |
-| `[access]`, `[shizuku]` | what's granted, and a link for what isn't |
-| `dns_monitor` | see [section 8](#8-the-dns-monitor) |
-| `reverse_dns` | look up server names for connections the DNS monitor didn't see |
-| `[widgets]` | live widgets and their notification, see [section 10](#10-widgets) |
-| `[journal]` | which event sources the journal shows; notification titles (off: they can be private); logcat errors only, or warnings too |
-| `[about]` | version, licences |
+| Pages and display | refresh interval: 1, 2, 5 or 10 s (shell-based tables refresh every 5 s at most, dumpsys every 10 s, battery use every 5 minutes); text size (pinch on any page to change it, "Reset to 12" to go back); the banner at the top of `sys`; open on the last page; which pages show and their order |
+| Live widgets | the live updates switch, the widgets you placed, and the Add and Edit buttons, see [section 10](#10-widgets) |
+| Notifications | the status-bar value and the permanent readout, see [section 11](#11-notifications) |
+| Background activity | the service status, the update interval, the wake lock, battery advice, the history and the consent |
+| Permissions and Shizuku | what is granted, a link for what is not, "Take a permission back", and the guided Shizuku setup |
+| DNS and names | the DNS monitor (see [section 8](#8-the-dns-monitor)) and reverse DNS: look up server names for connections the DNS monitor did not see |
+| Event journal | which event sources the journal shows; logcat errors only, or warnings too; notification titles (off by default, they can be private) |
+| About | version, licences, manual, source code, "What is new", support, and "Copy settings as text" for a bug report |
 
 ## 10. Widgets
 
@@ -209,23 +209,27 @@ with the minimum and maximum). They use your phone's own font and your colours, 
 terminal look of the pages. A tap on a widget opens the page its first value belongs to.
 
 **Widgets are off by default.** While they are off, a widget only says
-`widgets are off · tap to switch on`. To switch them on, tap `conf › [widgets] › enabled`. The
-first time, SR Monitor says what that means, and you accept or cancel:
+`widgets are off · tap to switch on`. To switch them on, open Settings (gear icon) › Live widgets
+and switch on "Live updates". The first time, SR Monitor shows the background consent (see
+[section 12](#12-battery-use) for its cost). You accept or cancel. The consent is one for all
+background features. SR Monitor asks it once, not once for each feature. The consent says:
 
-- it runs in the background as a foreground service, with a permanent, silent notification;
-- it reads the values that your widgets and the notification show every `interval` while the
+- it runs in the background as a foreground service, with a silent notification;
+- it reads the values that your widgets and notifications show every update interval while the
   screen is on, and once a minute while the screen is off;
 - it keeps 24 hours of history on the phone only, and sends nothing;
-- it uses some battery (see [section 11](#11-battery-use));
-- you can switch it off at any time, in `conf` or with "switch off" in the notification.
+- it uses some battery;
+- you can switch it off at any time, in Settings or with "switch off" in the notification.
 
-On Android 13 and newer, Android then asks if SR Monitor may show notifications. The widgets work
-also if you refuse; the notification then does not show in the notification shade. After a
-restart of the phone or an update of the app, the widgets start again by themselves if they were
-on.
+While only widgets are on, the service shows one small notification ("SR Monitor live widgets
+are on"), because Android needs a visible notification for a background service. On Android 13
+and newer, Android asks if SR Monitor may show notifications only when you switch on a
+notification feature. After a restart of the phone or an update of the app, the background
+features start again by themselves if they were on.
 
-**Adding a widget.** Add it from your launcher's widget list (`SR Monitor digits`, `gauge`,
-`graph`). Its settings open:
+**Adding a widget.** Use the Add buttons in Settings › Live widgets, or add it from your
+launcher's widget list (`SR Monitor digits`, `gauge`, `graph`). A new widget gets the default
+values. Tap Edit to change it. The widget screen has a live preview and these settings:
 
 | Setting | What it does |
 |---|---|
@@ -236,8 +240,8 @@ on.
 | `window` | graph only: 15m, 1h, 6h or 24h |
 | `labels` | the names over the values |
 
-To change a widget later, use your launcher's "reconfigure" (Android 12 and newer) or tap its
-values in `conf › [widgets]`.
+To change a widget later, use your launcher's "reconfigure" (Android 12 and newer) or tap Edit in
+Settings › Live widgets. To remove a widget, use your launcher.
 
 **The values:**
 
@@ -253,41 +257,92 @@ values in `conf › [widgets]`.
 | `screen` | screen time today | usage access |
 | `cpu`, `load1`, `temp_max` | CPU load %, load average, highest temperature | Shizuku, optional; `--` while it is not connected |
 
-**`conf › [widgets]`:**
+**Background activity.** This screen controls all background features together:
 
 | Setting | What it does |
 |---|---|
-| `enabled` | widgets and their service on or off. Off keeps the history and every widget's settings |
-| `interval` | how often the widgets update while the screen is on: 2, 5, 10 or 30 s. Shizuku values update every 5 s at most, `temp_max` every 10 s, storage and screen time every minute |
-| `wake_lock` | off (default): while the phone sleeps deeply, nothing is read, and the graphs show that time as a gap. On: an alarm wakes the phone about once a minute (Android can allow it less often) for one sample of at most 10 s. For a full day's log or for debugging; it costs battery, and SR Monitor warns you before it goes on |
-| `lock_screen` | hide (default): the notification does not show on the lock screen. system: the phone's own lock-screen setting decides. With "show all notification content", the lock screen shows the values. With "hide sensitive content", it shows only "live widgets on". A tap switches it. The change shows at the next update |
-| `notify` | the values in the notification's summary line, up to 6 (default `bat mem clock`). The notification also works with no widget placed |
-| placed widgets | each placed widget and its values; tap to change its settings |
+| Update interval | how often the background features update while the screen is on: 2, 5, 10 or 30 s. Shizuku values update every 5 s at most, `temp_max` every 10 s, storage and screen time every minute |
+| Wake lock | off (default): while the phone sleeps deeply, nothing is read, and the graphs show that time as a gap. On: an alarm wakes the phone about once a minute (Android can allow it less often) for one sample of at most 10 s. For a full day's log or for debugging; it costs battery, and SR Monitor warns you before it goes on |
+| Delete history | deletes the 24 hours of history. The graphs start empty |
+| Withdraw consent | switches every background feature off, stops the service and shows the consent screen again at the next switch-on |
 
 **History.** For each value in use, SR Monitor keeps one point a minute for 24 hours, and the
 last 15 minutes in more detail in memory only. It is saved every 5 minutes and when the service
 stops, in the app's own files (about 6 KB per value), and it is never backed up or sent.
 
-## 11. Battery use
+## 11. Notifications
+
+Two optional notifications show live values outside the app. Each one is off by default. Each
+one has its own switch in Settings › Notifications. Both use the background service and the
+one consent from [section 10](#10-widgets). On Android 13 and newer, Android asks if SR Monitor
+may show notifications when you switch the first one on. If you refuse, the notification
+features stay off.
+
+**Status-bar value.** One live number as the icon in the status bar. Pull down the shade to see
+its name and the update interval.
+
+| Setting | What it does |
+|---|---|
+| Value | which number: battery level, battery temperature, memory used, swap, CPU clock, storage, CPU load or highest temperature. Other values do not fit the icon. CPU load and highest temperature need Shizuku |
+| Invert when critical | at the critical level the number shows cut out of a filled square. A value with no critical level never inverts |
+| Lock screen | Hide (default) keeps the notification off the lock screen. Show the number shows it, so anyone who sees your screen can read it |
+
+The page shows a preview of the icon on a dark bar and a light bar. If the icon does not show,
+open the help card "If the icon does not show" on that screen. It lists six checks. Some phones
+hide silent notification icons by default.
+
+**Permanent readout.** A silent notification with up to 6 values. The first 3 values show on the
+collapsed line. The expanded notification shows one value on each line. A tap opens the page of
+the first value.
+
+**Lock-screen modes of the readout.** You choose one of three modes:
+
+| Mode | What the lock screen shows |
+|---|---|
+| Hide (default) | nothing |
+| Phone setting decides ("No values") | the text "Live readout is on" with no values. The values show only when the phone shows all notification content |
+| Show values | the values |
+
+Android's own setting for sensitive notifications can hide more than you choose here.
+
+**Two notifications.** When both types are on, you see two notifications: the status-bar value
+and the readout. When only widgets are on, you see the small service notification. Android
+needs one notification for the service, so SR Monitor picks one of the notifications that show.
+
+**Dismiss a notification to switch its feature off.** Android lets you swipe away these
+notifications, also the ongoing ones (on Android 14 and newer). When you do, SR Monitor switches that feature off. It shows a message
+the next time you open Settings. "Switch off" in the notification does the same. On the small
+service notification, "switch off" switches every background feature off. To keep a notification
+on, leave it in the shade.
+
+"Android notification settings" on each screen opens the channel settings: Status-bar value,
+Live readout and Background service. If you set the status-bar channel to None or Min in
+Android, the icon is hidden. SR Monitor shows that state on the screen.
+
+## 12. Battery use
 
 SR Monitor samples only the page on screen, only while the app is open. With the app in the
-background and widgets off it uses no CPU at all (measured: 0 CPU ticks in 30 s). With a page open it used about 1
-to 2 % of one core on the test emulator, Shizuku pages included. GPS and Bluetooth scanning run
-only while their page is on screen. The DNS monitor and the notification log, when you switch them
-on, keep working in the background; both only react to events.
+background and all background features off it uses no CPU at all (measured: 0 CPU ticks in 30 s).
+With a page open it used about 1 to 2 % of one core on the test emulator, Shizuku pages included.
+GPS and Bluetooth scanning run only while their page is on screen. The DNS monitor and the
+notification log, when you switch them on, keep working in the background; both only react to
+events.
 
-The live widgets (off by default, see [section 10](#10-widgets)) run in the background while
-they are on. Measured on the test emulator with 3 widgets (digits, gauge, 15-minute graph) and
-the launcher in front: about 0.7 % of one CPU core at a 2 s interval (39 CPU ticks in 60 s;
-`top` showed 0.5 to 1 %), about 0.3 % at 5 s. With the screen off it reads once a minute and
-draws nothing: 4 CPU ticks in 120 s, `top` 0.0 %. A longer interval and fewer values cost
-less. `wake_lock` costs more, because the phone wakes up once a minute.
+The background features (all off by default, see [section 10](#10-widgets) and
+[section 11](#11-notifications)) run in the background while they are on. Measured on the test
+emulator with 3 widgets (digits, gauge, 15-minute graph) and the launcher in front: about 0.7 % of
+one CPU core at a 2 s interval (39 CPU ticks in 60 s; `top` showed 0.5 to 1 %), about 0.3 % at
+5 s. With the screen off it reads once a minute and draws nothing: 4 CPU ticks in 120 s, `top`
+0.0 %. A longer interval and fewer values cost less. The status-bar value and the readout
+notification were not measured separately. The wake lock costs more, because the phone wakes up
+once a minute. Settings › Background activity shows the advice for battery use and for phones
+that stop background apps.
 
-## 12. Privacy
+## 13. Privacy
 
 No ads, no analytics, no tracking, no accounts. Everything is read on the phone and kept in memory
-while the app runs; only your settings are stored, and, while widgets are on, 24 hours of the
-widgets' values (on the phone only, never backed up). Nothing is sent anywhere. The only network use
+while the app runs; only your settings are stored, and, while background features are on, 24 hours of the
+values (on the phone only, never backed up). Nothing is sent anywhere. The only network use
 is the optional DNS monitor passing your apps' own lookups on to the DNS server your network
 names, and optional reverse-DNS lookups of connection addresses, made by Shizuku's helper (or by
 SR Monitor itself when Shizuku can't start the helper).

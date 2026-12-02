@@ -1,6 +1,6 @@
 SysReadout Monitor shows everything your Android phone will tell you about itself, grouped into pages you swipe between. Each page looks like a KDE Konsole session on Fedora: Breeze colours, the Hack font and a bash prompt, with colour used only for meaning (green fine, orange warning, red critical).
 
-It works only while you look at it, and only for the page on screen, so it costs almost nothing the rest of the time. Optional live home-screen widgets (digits, a gauge, a graph with 24 hours of history, in your colours) are off by default; when you switch them on, a background service with a silent notification keeps them up to date.
+It works only while you look at it, and only for the page on screen, so it costs almost nothing the rest of the time. Three optional background features are off by default: live home-screen widgets (digits, a gauge, a graph with 24 hours of history, in your colours), a live number in the status bar, and a permanent readout notification. You accept one consent for all of them. When you switch one on, a background service keeps it up to date. The lock screen shows nothing by default, and a swipe on a notification switches its feature off.
 
 The pages:
 * sys (fastfetch): device, chipset, GPU and display; the Android build, fingerprint, security patch and how old it is, Play system update, encryption, verified boot and SELinux; how the kernel was built, bootloader and baseband; WebView and Play services versions; uptime.
@@ -14,9 +14,8 @@ The pages:
 * storage (df -h): storage meters, file systems, the biggest apps.
 * journal (journalctl -f): a live event log: network and power changes, installs, app switches, services, screen and lock, new processes and connections, errors from logcat, DNS lookups, notifications.
 * shell: type commands and see their output, as your own shell on the phone.
-* conf: every setting as a config file, and what each access is for.
 
-Long-press any line to copy it; pinch to change the text size.
+Long-press any line to copy it; pinch to change the text size. The gear icon on the tab strip opens Settings, with normal Android screens.
 
 Deeper monitoring, when you allow it. Every permission is asked for only when you tap the thing that needs it:
 * Shizuku (optional, guided setup inside the app): processes, connections, per-core load, temperatures, wake locks, battery use per app, logcat, and the shell runs with the access adb has. Everything else works without it.
@@ -28,3 +27,5 @@ Deeper monitoring, when you allow it. Every permission is asked for only when yo
 No ads, no analytics, no tracking, no accounts. Nothing is sent anywhere; the only network use is the optional DNS monitor passing your apps' own lookups on to the DNS server your network names, and optional reverse-DNS lookups of connection addresses.
 
 Forked from SysReadout Launcher. Free software under the GNU GPL v3.
+
+Support: the app is free. Donations are optional: https://ko-fi.com/asnidev
