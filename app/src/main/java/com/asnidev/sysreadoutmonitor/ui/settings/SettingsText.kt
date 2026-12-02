@@ -1,6 +1,7 @@
 package com.asnidev.sysreadoutmonitor.ui.settings
 
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.data.ReadoutLock
 import com.asnidev.sysreadoutmonitor.page.PageOrder
 import com.asnidev.sysreadoutmonitor.page.Setting
 import com.asnidev.sysreadoutmonitor.widget.WidgetPrefs
@@ -65,7 +66,7 @@ object SettingsText {
         set("status_lock_screen", prefs.statusLock.name.lowercase(Locale.ROOT))
         set("readout", flag(prefs.readoutOn))
         set("readout_values", prefs.notifyMetrics.joinToString(", ").ifEmpty { "none" })
-        set("readout_lock_screen", prefs.readoutLock.name.lowercase(Locale.ROOT))
+        set("readout_lock_screen", readoutLock(prefs.readoutLock))
 
         if (widgets.isEmpty()) {
             section("widgets")
@@ -84,6 +85,13 @@ object SettingsText {
             set("labels", flag(w.labels))
         }
         return out.toString()
+    }
+
+    /** The same three modes as the settings screen: "Phone setting decides" is not "no values". */
+    private fun readoutLock(l: ReadoutLock): String = when (l) {
+        ReadoutLock.HIDE -> "hide"
+        ReadoutLock.NO_VALUES -> "phone_setting"
+        ReadoutLock.SHOW -> "show"
     }
 
     private fun sp(v: Float) = String.format(Locale.US, "%.1fsp", v).replace(".0sp", "sp")

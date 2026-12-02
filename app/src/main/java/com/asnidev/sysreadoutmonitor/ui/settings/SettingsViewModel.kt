@@ -7,25 +7,29 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.asnidev.sysreadoutmonitor.BuildConfig
 import com.asnidev.sysreadoutmonitor.SrmApp
+import com.asnidev.sysreadoutmonitor.data.Feature
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.data.SwitchResult
 import com.asnidev.sysreadoutmonitor.monitor.DnsLog
 import com.asnidev.sysreadoutmonitor.monitor.DnsVpnService
 import com.asnidev.sysreadoutmonitor.monitor.ShizukuBridge
 import com.asnidev.sysreadoutmonitor.monitor.ShizukuSetup
+import com.asnidev.sysreadoutmonitor.monitor.ShizukuState
 import com.asnidev.sysreadoutmonitor.monitor.UsageSource
 import com.asnidev.sysreadoutmonitor.monitor.userOf
-import com.asnidev.sysreadoutmonitor.monitor.ShizukuState
 import com.asnidev.sysreadoutmonitor.page.Page
 import com.asnidev.sysreadoutmonitor.page.PageOrder
+import com.asnidev.sysreadoutmonitor.widget.Background
 import com.asnidev.sysreadoutmonitor.widget.WidgetPrefs
+import com.asnidev.sysreadoutmonitor.widget.WidgetService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -155,6 +159,67 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         _resumes.update { it + 1 }
     }
 
+    // Background features (phase 4). Background is the one place that starts and stops the service.
+
+    /** The background service runs in this process. */
+    val serviceRunning: StateFlow<Boolean> = WidgetService.running
+
+    private val _notice = MutableStateFlow<Notice?>(null)
+
+    /** A one-time message for the snackbar of whatever screen is on top; [noticeShown] clears it. */
+    val notice: StateFlow<Notice?> = _notice
+
+    fun showNotice(n: Notice) {
+        _notice.value = n
+    }
+
+    fun noticeShown() {
+        _notice.value = null
+    }
+
+    /**
+     * The feature that waits for the notification permission's answer (asked after it went on).
+     * In the view model, so a rotation while Android's dialog shows does not lose it.
+     */
+    private var waitingForNotifications: Feature? = null
+
+    /** A switch on a settings screen; [SwitchResult.NeedsConsent] means: open the consent screen. */
+    fun setFeature(f: Feature, on: Boolean): SwitchResult = Background.setFeature(getApplication(), f, on)
+
+    /** The consent screen's "Accept, switch on". The only caller of [Background.accept] in settings. */
+    fun accept(f: Feature?) = Background.accept(getApplication(), f)
+
+    /** True when [f] went on and Android must now ask for the notification permission (see [Background.needsNotificationPermission]). */
+    fun needsNotificationPermission(f: Feature): Boolean = Background.needsNotificationPermission(getApplication(), f)
+
+    /** Call right before `Grants.askNotificationPermission()` for [f]. */
+    fun waitForNotifications(f: Feature) {
+        waitingForNotifications = f
+    }
+
+    /**
+     * Android's answer. Refused: the status-bar value and the readout exist only as
+     * notifications, so the feature goes off again (spec 5.2) and a snackbar says why.
+     */
+    fun notificationsAnswered(granted: Boolean) {
+        val f = waitingForNotifications
+        waitingForNotifications = null
+        _resumes.update { it + 1 }
+        if (granted || f == null || f == Feature.WIDGETS) return
+        Background.setFeature(getApplication(), f, false)
+        showNotice(Notice("Notifications are blocked.", NoticeAction.NOTIFICATION_SETTINGS))
+    }
+
+    fun withdraw() = Background.withdraw(getApplication())
+
+    fun clearHistory() {
+        Background.clearHistory(getApplication())
+        _resumes.update { it + 1 }
+    }
+
+    /** "Start now" on a status card; false when Android does not allow it. */
+    fun startService(): Boolean = Background.startNow(getApplication())
+
     /** The DNS monitor runs (it can be switched on and still not run: another VPN took over). */
     val dnsRunning: StateFlow<Boolean> = DnsLog.running
 
@@ -172,4 +237,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         holdShizuku(false)
     }
+}
+
+/** A one-time snackbar message, with an optional action. */
+data class Notice(val text: String, val action: NoticeAction? = null)
+
+enum class NoticeAction(val label: String) {
+    /** Android's notification settings for SR Monitor. */
+    NOTIFICATION_SETTINGS("Settings"),
 }

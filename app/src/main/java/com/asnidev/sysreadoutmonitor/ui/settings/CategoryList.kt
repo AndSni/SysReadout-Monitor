@@ -10,27 +10,55 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.widget.Background
+import com.asnidev.sysreadoutmonitor.widget.ServiceStatus
 import java.util.Locale
 
 /** The top level: the 8 categories of spec 2.6, each with an icon and its current state. */
 @Composable
 fun CategoryList(vm: SettingsViewModel, onOpen: (Route) -> Unit, onUp: () -> Unit) {
     val prefs = vm.prefs.collectAsState().value
+    val running by vm.serviceRunning.collectAsState()
+    val widgets by vm.widgets.collectAsState()
+    val resumes by vm.resumes.collectAsState()
+    val placed = rememberPlaced(widgets, resumes)
+    // A notification the user swiped away (phase 6 sets it): say so once, then forget it.
+    val dismissed = prefs?.dismissedNotice.orEmpty()
+    LaunchedEffect(dismissed) {
+        dismissedText(dismissed)?.let { text ->
+            vm.showNotice(Notice(text))
+            vm.update { it.copy(dismissedNotice = "") }
+        }
+    }
     SettingsScaffold(Route.ROOT.title, onUp) {
-        // The status card (spec 6.2) comes with the background group in phase 4.
+        val status = prefs?.let { Background.status(it, running) }
+        // Spec 6.2: only when a feature is on with the consent and the service does not run.
+        if (status == ServiceStatus.NOT_RUNNING) StatusCard(BackgroundText.NOT_RUNNING_CARD, "Start now") { vm.startService() }
         CategoryRow(Route.DISPLAY.title, prefs?.let(::displaySummary), onClick = { onOpen(Route.DISPLAY) }, icon = Icons.AutoMirrored.Filled.List)
-        // The background group (2 to 4) comes in phase 4.
-        listOf(
-            Route.WIDGETS to Icons.Filled.Home,
-            Route.NOTIFICATIONS to Icons.Filled.Notifications,
-            Route.BACKGROUND to Icons.Filled.Refresh,
-        ).forEach { (r, icon) -> CategoryRow(r.title, LATER, onClick = { onOpen(r) }, icon = icon) }
+        CategoryRow(
+            Route.WIDGETS.title,
+            prefs?.let { p -> (if (p.widgetsOn) "On" else "Off") + (placed?.let { " · ${placedText(it.size)}" } ?: "") },
+            onClick = { onOpen(Route.WIDGETS) },
+            icon = Icons.Filled.Home,
+        )
+        CategoryRow(
+            Route.NOTIFICATIONS.title,
+            prefs?.let { p -> "Permanent readout " + if (p.readoutOn && p.backgroundAccepted) "on" else "off" },
+            onClick = { onOpen(Route.NOTIFICATIONS) },
+            icon = Icons.Filled.Notifications,
+        )
+        CategoryRow(
+            Route.BACKGROUND.title,
+            prefs?.let { p -> BackgroundText.summary(Background.status(p, running), p.widgetIntervalSec) },
+            onClick = { onOpen(Route.BACKGROUND) },
+            icon = Icons.Filled.Refresh,
+        )
         val grants = LocalGrants.current
-        val resumes by vm.resumes.collectAsState()
         val dnsRunning by vm.dnsRunning.collectAsState()
         // The rows again on each resume; the Shizuku binder check on IO (no bridge for the list).
         val granted = remember(resumes) { AccessState.summary(grants.rows()) }
@@ -55,6 +83,20 @@ fun CategoryList(vm: SettingsViewModel, onOpen: (Route) -> Unit, onUp: () -> Uni
         )
         CategoryRow(Route.ABOUT.title, "Version ${vm.version}", onClick = { onOpen(Route.ABOUT) }, icon = Icons.Filled.Info)
     }
+}
+
+/** "3 widgets placed". */
+fun placedText(n: Int): String = when (n) {
+    0 -> "no widget placed"
+    1 -> "1 widget placed"
+    else -> "$n widgets placed"
+}
+
+/** The snackbar for a notification the user swiped away (`dismissedNotice`); null for none. */
+fun dismissedText(notice: String): String? = when (notice) {
+    "status" -> "You swiped the status-bar value away, so it is off."
+    "readout" -> "You swiped the permanent readout away, so it is off."
+    else -> null
 }
 
 /** "12 sp text, refresh every 2 s". */

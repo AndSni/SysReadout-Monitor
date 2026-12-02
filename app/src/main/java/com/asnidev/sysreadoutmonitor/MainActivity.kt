@@ -1,13 +1,9 @@
 package com.asnidev.sysreadoutmonitor
 
-import android.Manifest
-import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -18,31 +14,29 @@ import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.asnidev.sysreadoutmonitor.data.Feature
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.data.SwitchResult
 import com.asnidev.sysreadoutmonitor.monitor.ShizukuState
-import com.asnidev.sysreadoutmonitor.page.ConfAction
-import com.asnidev.sysreadoutmonitor.page.ConfDialog
 import com.asnidev.sysreadoutmonitor.page.Page
 import com.asnidev.sysreadoutmonitor.term.Tap
 import com.asnidev.sysreadoutmonitor.ui.Grants
 import com.asnidev.sysreadoutmonitor.ui.MonitorScreen
 import com.asnidev.sysreadoutmonitor.ui.settings.Route
 import com.asnidev.sysreadoutmonitor.ui.settings.SettingsActivity
-import com.asnidev.sysreadoutmonitor.widget.WidgetConfigActivity
+import com.asnidev.sysreadoutmonitor.widget.Background
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private val vm: MonitorViewModel by viewModels()
 
-    // The page links' grant flows, shared with the settings. Widgets accepted: their notification
-    // needs the permission on Android 13+; they run whatever the answer.
+    // The page links' grant flows, shared with the settings.
     private val grants = Grants(
         this,
         onChanged = { vm.resumed() },
         onShizuku = { shizuku() },
         onDnsMonitor = { on -> vm.setDnsMonitor(on) },
-        onNotificationsAnswered = { vm.acceptWidgetsConsent() },
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,23 +88,11 @@ class MainActivity : ComponentActivity() {
             is Tap.Track -> vm.track(tap.address)
             is Tap.Intent -> open(Intent(tap.action))
             is Tap.Grant -> grants.grant(tap.access)
-            is Tap.Conf -> vm.conf(tap.action)
             is Tap.DnsMonitor -> grants.vpn(tap.on)
             Tap.AppSettings -> grants.appSettings()
             is Tap.Settings -> open(SettingsActivity.intent(this, Route.parse(tap.route)))
             is Tap.Url -> open(Intent(Intent.ACTION_VIEW, Uri.parse(tap.url)))
-            is Tap.WidgetsConsent -> if (tap.accept) acceptWidgets() else vm.conf(ConfAction.CloseDialog)
-            is Tap.ConfigureWidget -> open(
-                Intent(this, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, tap.id),
-            )
         }
-    }
-
-    private fun acceptWidgets() {
-        vm.conf(ConfAction.CloseDialog)
-        val ask = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (ask) grants.askNotificationPermission() else vm.acceptWidgetsConsent()
     }
 
     private fun shizuku() = lifecycleScope.launch {
@@ -140,8 +122,9 @@ class MainActivity : ComponentActivity() {
      * `--es page cpu` opens a page (`--es anchor shizuku` scrolls to that line), `--ef textsp 20`
      * sets the text size (not saved), `--es track <address>` follows a Bluetooth device,
      * `--es run "<command>"` types a command into the shell tab, `--ez interrupt true` is ^C.
-     * `--es widgets on|off` switches the live widgets without the disclaimer, `--es dialog disclaimer|wake_lock`
-     * shows a dialog, `--ei widget_interval 5` and `--ez widget_wake_lock true` set those settings.
+     * `--es widgets on|off` and `--es readout on|off` switch those features without the consent screen
+     * (on stores the consent when it is missing, as the screen's "Accept" does), `--ei widget_interval 5`
+     * and `--ez widget_wake_lock true` set those settings.
      */
     private fun debugExtras(intent: Intent?) {
         if (!BuildConfig.DEBUG || intent == null) return
@@ -152,17 +135,22 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("track")?.let { vm.track(it) }
         intent.getStringExtra("run")?.let { vm.shell.submit(it) }
         if (intent.getBooleanExtra("interrupt", false)) vm.shell.interrupt()
-        when (intent.getStringExtra("widgets")) {
-            // Without the disclaimer, as before: a consent already given is kept as it is.
-            "on" -> if (vm.prefs.value?.consentCurrent == true) vm.setWidgets(true) else vm.acceptWidgetsConsent()
-            "off" -> vm.setWidgets(false)
-        }
-        intent.getStringExtra("dialog")?.let { d -> vm.dialog = ConfDialog.entries.firstOrNull { it.name.equals(d, ignoreCase = true) } }
+        debugFeature(intent.getStringExtra("widgets"), Feature.WIDGETS)
+        debugFeature(intent.getStringExtra("readout"), Feature.READOUT)
         if (intent.hasExtra("widget_interval")) {
             val sec = intent.getIntExtra("widget_interval", 2)
             if (sec in MonitorPrefs.WIDGET_INTERVALS) vm.update { it.copy(widgetIntervalSec = sec) }
         }
         if (intent.hasExtra("widget_wake_lock")) vm.update { it.copy(widgetWakeLock = intent.getBooleanExtra("widget_wake_lock", false)) }
+    }
+
+    /** `on`: the feature on, with the consent stored when missing (debug builds only, see [debugExtras]). */
+    private fun debugFeature(value: String?, f: Feature) {
+        if (!BuildConfig.DEBUG) return
+        when (value) {
+            "on" -> if (Background.setFeature(this, f, true) is SwitchResult.NeedsConsent) Background.accept(this, f)
+            "off" -> Background.setFeature(this, f, false)
+        }
     }
 
     /**

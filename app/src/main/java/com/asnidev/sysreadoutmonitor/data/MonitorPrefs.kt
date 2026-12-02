@@ -3,7 +3,7 @@ package com.asnidev.sysreadoutmonitor.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Everything the user can set (conf page, settings), plus the remembered page and text size. */
+/** Everything the user can set in settings, plus the remembered page and text size. */
 data class MonitorPrefs(
     /** Seconds between samples of the visible page; shell-based tables use at least [SHELL_MIN_SEC]. */
     val intervalSec: Int = 2,
@@ -158,7 +158,7 @@ data class MonitorPrefs(
         /** The consent text version. A higher one shows the consent screen again at the next switch-on. */
         const val CONSENT_VERSION = 1
         /** The tab of the old terminal settings page; never stored as a page choice any more. */
-        private const val CONF_TAB = "conf"
+        private const val OLD_SETTINGS_TAB = "conf"
         private val NOTICES = setOf("", "status", "readout")
 
         fun fromJson(s: String?): MonitorPrefs {
@@ -167,9 +167,9 @@ data class MonitorPrefs(
             fun strings(key: String) = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) } }
             val base = MonitorPrefs(
                 intervalSec = o.optInt("intervalSec", d.intervalSec).takeIf { it in INTERVALS } ?: d.intervalSec,
-                order = strings("order")?.filter { it != CONF_TAB } ?: d.order,
-                hidden = strings("hidden")?.filter { it != CONF_TAB }?.toSet() ?: d.hidden,
-                lastPage = o.optString("lastPage", d.lastPage).takeIf { it != CONF_TAB } ?: "",
+                order = strings("order")?.filter { it != OLD_SETTINGS_TAB } ?: d.order,
+                hidden = strings("hidden")?.filter { it != OLD_SETTINGS_TAB }?.toSet() ?: d.hidden,
+                lastPage = o.optString("lastPage", d.lastPage).takeIf { it != OLD_SETTINGS_TAB } ?: "",
                 rememberPage = o.optBoolean("rememberPage", d.rememberPage),
                 banner = o.optBoolean("banner", d.banner),
                 textSp = o.optDouble("textSp", d.textSp.toDouble()).toFloat().coerceIn(MIN_SP, MAX_SP),
@@ -232,7 +232,11 @@ data class MonitorPrefs(
     }
 }
 
-/** What the readout notification shows on the lock screen. */
+/**
+ * What the readout notification shows on the lock screen. [NO_VALUES] (name kept: it is stored)
+ * is "Phone setting decides": private with a public version, so the values show when the phone
+ * shows all notification content, and only the public text when it hides sensitive content.
+ */
 enum class ReadoutLock { HIDE, NO_VALUES, SHOW }
 
 /** What the status-bar value shows on the lock screen. */

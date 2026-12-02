@@ -16,8 +16,10 @@ import android.widget.RemoteViews
 import com.asnidev.sysreadoutmonitor.MainActivity
 import com.asnidev.sysreadoutmonitor.R
 import com.asnidev.sysreadoutmonitor.SrmApp
-import com.asnidev.sysreadoutmonitor.page.ConfSampler
+import com.asnidev.sysreadoutmonitor.data.Feature
 import com.asnidev.sysreadoutmonitor.page.Page
+import com.asnidev.sysreadoutmonitor.ui.settings.Route
+import com.asnidev.sysreadoutmonitor.ui.settings.SettingsActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -214,8 +216,13 @@ class WidgetRenderer(private val context: Context) {
         rv.setTextViewText(R.id.msg, message.text)
         rv.setTextColor(R.id.msg, opaque(w.prefs.text))
         rv.setViewVisibility(if (w.prefs.kind == WidgetKind.DIGITS) R.id.content else R.id.image, View.GONE)
-        // Both lead to conf › [widgets]: there it can be switched on, and opening the app restarts the service.
-        rv.setOnClickPendingIntent(R.id.root, Widgets.open(context, w.id, Page.CONF, ConfSampler.WIDGETS_ANCHOR))
+        // Off: the consent screen for widgets (or, with the consent given, it opens and the switch is one tap).
+        // Paused: the app; on screen it starts the service again.
+        val tap = when (message) {
+            Message.OFF -> SettingsActivity.pendingIntent(context, w.id, Route.BACKGROUND_CONSENT, Feature.WIDGETS)
+            Message.PAUSED -> Widgets.open(context, w.id, Page.SYS)
+        }
+        rv.setOnClickPendingIntent(R.id.root, tap)
         send(w.id, rv, partial = false)
         layouts[w.id] = key
         contents.remove(w.id)

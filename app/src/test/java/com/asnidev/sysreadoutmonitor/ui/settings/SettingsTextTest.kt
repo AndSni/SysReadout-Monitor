@@ -103,7 +103,7 @@ class SettingsTextTest {
         val n = section(text, "notifications")
         assertEquals("on", n["readout"])
         assertEquals("cpu", n["readout_values"])
-        assertEquals("no_values", n["readout_lock_screen"])
+        assertEquals("phone_setting", n["readout_lock_screen"])
     }
 
     @Test

@@ -25,8 +25,9 @@ import com.asnidev.sysreadoutmonitor.SrmApp
 import com.asnidev.sysreadoutmonitor.data.Consent
 import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
 import com.asnidev.sysreadoutmonitor.data.ReadoutLock
-import com.asnidev.sysreadoutmonitor.page.ConfSampler
 import com.asnidev.sysreadoutmonitor.page.Page
+import com.asnidev.sysreadoutmonitor.ui.settings.Route
+import com.asnidev.sysreadoutmonitor.ui.settings.SettingsActivity
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
@@ -68,6 +71,8 @@ class WidgetService : Service() {
     private var shizukuHeld = false
     private var savedAt = 0L
     private var summary: String? = null
+    /** A tap on the notification opens the page of the first readout value (sys without one). */
+    private var tapPage = Page.SYS
     /** Lock-screen setting of the shown notification; hidden until the settings are read. */
     private var lock = ReadoutLock.HIDE
     @Volatile private var started = false
@@ -91,6 +96,7 @@ class WidgetService : Service() {
         }
         started = true
         instance = this
+        _running.value = true
         reader = MetricReader(this)
         history = History(Widgets.historyDir(this))
         renderer = WidgetRenderer(this)
@@ -124,11 +130,25 @@ class WidgetService : Service() {
     override fun onDestroy() {
         if (started) {
             instance = null
+            _running.value = false
             runCatching { unregisterReceiver(screen) }
             cancelAlarm()
         }
         scope.cancel()
         super.onDestroy()
+    }
+
+    /**
+     * "Delete history" ([pendingClear] is set first): in the service's thread, so no sample writes
+     * the old rings back; the graphs redraw empty. If the service stops first, run()'s end clears.
+     */
+    fun clearHistory() {
+        scope.launch {
+            if (!pendingClear.take()) return@launch
+            history.clear()
+            renderer.forget()
+            poke()
+        }
     }
 
     /** Draws everything again at the next sample, which comes now. */
@@ -144,6 +164,8 @@ class WidgetService : Service() {
     }
 
     private suspend fun run() {
+        // A delete that came while no service ran, or was lost while the last one stopped.
+        if (pendingClear.take()) history.clear()
         try {
             while (scope.isActive) {
                 val prefs = app.loadedPrefs()
@@ -157,7 +179,7 @@ class WidgetService : Service() {
         } finally {
             withContext(NonCancellable) {
                 releaseTickLock()
-                runCatching { history.save() }
+                runCatching { history.saveOrClear(pendingClear) }
                 reader.stop()
                 holdShizuku(false)
                 // Off now: each widget says so and how to switch it on.
@@ -175,8 +197,10 @@ class WidgetService : Service() {
         val placed = Widgets.placed(this, app.loadedWidgets())
         // Widgets off while another feature keeps the service: they read nothing and say they are off.
         val live = if (prefs.widgetsOn) placed else emptyList()
-        val lockChanged = prefs.readoutLock != lock
         val notify = if (prefs.readoutOn) Metric.of(prefs.notifyMetrics) else emptyList()
+        val page = notify.firstOrNull()?.page ?: Page.SYS
+        val lockChanged = prefs.readoutLock != lock || page != tapPage
+        tapPage = page
         val used = (live.flatMap { Metric.of(it.prefs.metrics) } + notify).toSet()
         // Screen off without wake_lock: no Shizuku (its helper process) until the screen is on again.
         holdShizuku(used.any { it.needsShizuku } && (power.isInteractive || prefs.widgetWakeLock))
@@ -257,8 +281,9 @@ class WidgetService : Service() {
                 }
             }
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentIntent(Widgets.open(this, NOTIFICATION_ID, Page.CONF, ConfSampler.WIDGETS_ANCHOR))
-            .addAction(0, "switch off", stop)
+            .setContentIntent(Widgets.open(this, NOTIFICATION_ID, tapPage))
+            .addAction(0, "Settings", SettingsActivity.pendingIntent(this, NOTIFICATION_ID, Route.NOTIFICATIONS))
+            .addAction(0, "Switch off", stop)
             .build()
     }
 
@@ -304,7 +329,8 @@ class WidgetService : Service() {
 
     companion object {
         private const val TAG = "SRM"
-        private const val CHANNEL = "widgets"
+        /** The notification channel; settings open its Android settings page. */
+        const val CHANNEL = "widgets"
         private const val PUBLIC_TEXT = "live widgets on"
         /** The text while the readout is off (only widgets run). */
         private const val WIDGETS_TEXT = "SR Monitor live widgets are on"
@@ -314,6 +340,14 @@ class WidgetService : Service() {
         private const val SAVE_MS = 5 * 60_000L
         /** The longest a wake-lock tick may keep the phone awake. */
         const val TICK_LOCK_MS = 10_000L
+
+        /** "Delete history" waiting for the service's thread; see [Background.clearHistory]. */
+        val pendingClear = PendingClear()
+
+        private val _running = MutableStateFlow(false)
+
+        /** The service runs in this process (from onCreate to onDestroy). The background status card shows it. */
+        val running: StateFlow<Boolean> = _running
 
         /** The running service, if any (same process). */
         @Volatile var instance: WidgetService? = null

@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 24 hours of one metric at one point per minute. Slot = epoch minute mod [SIZE];
@@ -134,6 +135,19 @@ class RecentRing(private val capacity: Int = 512) {
 }
 
 /**
+ * A "Delete history" for the thread that owns a [History] (the service's). Set from any thread;
+ * the owner takes it before it saves, so a queued delete is never overwritten by a last save.
+ */
+class PendingClear {
+    private val flag = AtomicBoolean(false)
+
+    fun request() = flag.set(true)
+
+    /** True once per request: the caller then clears. */
+    fun take(): Boolean = flag.getAndSet(false)
+}
+
+/**
  * The history of every metric in use, kept on the phone only: `history/<metric>.bin`
  * in the app's files (about 6 KB each, excluded from backups). Nothing is sent anywhere.
  */
@@ -175,6 +189,24 @@ class History(private val dir: File) {
             }.onFailure { tmp.delete() }
         }
     }
+
+    /**
+     * "Delete history": every ring empty, in memory and on disk (the `.bin` files and any
+     * half-written `.tmp`). Rings are read again only for new samples, so nothing comes back.
+     */
+    fun clear() {
+        minutes.clear()
+        recent.clear()
+        dir.listFiles()?.forEach { f -> if (f.name.endsWith(".bin") || f.name.endsWith(".tmp")) runCatching { f.delete() } }
+    }
+
+    /** Saves, or clears instead when a delete is pending: a stopping service never writes old rings back. */
+    fun saveOrClear(pending: PendingClear) {
+        if (pending.take()) clear() else save()
+    }
+
+    /** Bytes on disk, for "History: 24 hours, 12 KB". */
+    fun sizeOnDisk(): Long = dir.listFiles()?.filter { it.name.endsWith(".bin") }?.sumOf { it.length() } ?: 0L
 
     private fun file(m: Metric) = File(dir, "${m.id}.bin")
 }

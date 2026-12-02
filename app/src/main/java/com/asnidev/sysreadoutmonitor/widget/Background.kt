@@ -1,0 +1,160 @@
+package com.asnidev.sysreadoutmonitor.widget
+
+import android.content.Context
+import android.os.Build
+import androidx.core.app.NotificationManagerCompat
+import com.asnidev.sysreadoutmonitor.SrmApp
+import com.asnidev.sysreadoutmonitor.data.Consent
+import com.asnidev.sysreadoutmonitor.data.Feature
+import com.asnidev.sysreadoutmonitor.data.MonitorPrefs
+import com.asnidev.sysreadoutmonitor.data.SwitchResult
+import com.asnidev.sysreadoutmonitor.ui.settings.Route
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What the background status card says (spec 6.7, Background activity). */
+enum class ServiceStatus {
+    /** No feature switched on (or no consent): nothing runs, and nothing should. */
+    OFF,
+    RUNNING,
+    /** A feature is on with the consent, but the service does not run (force-stopped, or Android refused a start). */
+    NOT_RUNNING,
+}
+
+/**
+ * The one place that starts and stops the background service and changes the background
+ * features. The settings screens, the debug extras and the app's start call it.
+ *
+ * Consent rule (security review L7): [accept] is the only call that stores the consent, and
+ * only the consent screen calls it (plus the `--es widgets on` debug extra, debug builds only).
+ */
+object Background {
+
+    /** Measured cost; the same numbers as docs/MANUAL.md and docs/BRIEF.md. */
+    const val BATTERY_COST =
+        "Battery use: about 0.7 % of one CPU core with 3 widgets at 2 s, and about 0.3 % at 5 s. " +
+            "Almost none with the screen off. Measured on an emulator. Your phone can differ."
+
+    /** The wake-lock warning (the old conf dialog, in sentence case). */
+    const val WAKE_LOCK_TEXT =
+        "With wake lock on, an alarm wakes the phone from deep sleep about once a minute (Android may allow it " +
+            "less often) and keeps it awake for one sample, at most 10 s. The history then has no gaps, but the " +
+            "phone sleeps less and the battery lasts noticeably less. Use it for debugging or a full day's log. " +
+            "Leave it off otherwise."
+
+    // Pure rules, tested on the JVM.
+
+    /** The screen a switch leads to: the consent screen when the consent is missing, else none. */
+    fun routeFor(result: SwitchResult): Route? = when (result) {
+        is SwitchResult.Applied -> null
+        is SwitchResult.NeedsConsent -> Route.BACKGROUND_CONSENT
+    }
+
+    /** The status card from the settings and whether the service runs. */
+    fun status(p: MonitorPrefs, running: Boolean): ServiceStatus = when {
+        !p.serviceWanted -> ServiceStatus.OFF
+        running -> ServiceStatus.RUNNING
+        else -> ServiceStatus.NOT_RUNNING
+    }
+
+    /**
+     * The notification permission must be asked for after [f] went on: only the two features
+     * that exist as notifications (decision D4: widgets alone do not ask), only on Android 13
+     * and newer, and only while notifications are off.
+     */
+    fun needsNotificationPermission(f: Feature, sdk: Int, notificationsEnabled: Boolean): Boolean =
+        f != Feature.WIDGETS && sdk >= Build.VERSION_CODES.TIRAMISU && !notificationsEnabled
+
+    /** The features that are on, in the order of the settings list. */
+    fun featuresOn(p: MonitorPrefs): List<Feature> = buildList {
+        if (p.widgetsEnabled) add(Feature.WIDGETS)
+        if (p.statusOn) add(Feature.STATUS)
+        if (p.readoutOn) add(Feature.READOUT)
+    }
+
+    fun title(f: Feature): String = when (f) {
+        Feature.WIDGETS -> "Widgets"
+        Feature.STATUS -> "Status-bar value"
+        Feature.READOUT -> "Permanent readout"
+    }
+
+    // Android side.
+
+    fun needsNotificationPermission(context: Context, f: Feature): Boolean =
+        needsNotificationPermission(f, Build.VERSION.SDK_INT, NotificationManagerCompat.from(context).areNotificationsEnabled())
+
+    /**
+     * Makes the service match the settings: on when a feature is on with the consent and it
+     * does not run; off (the widgets then say they are off) when nothing needs it.
+     */
+    fun sync(context: Context) {
+        val app = SrmApp.of(context)
+        app.scope.launch {
+            val p = app.loadedPrefs()
+            when {
+                p.serviceWanted -> if (WidgetService.instance == null) WidgetService.start(context)
+                WidgetService.instance != null -> WidgetService.stop(context) // it draws "off" on its way out
+                else -> Widgets.refresh(context)
+            }
+        }
+    }
+
+    /** "Start now" on the status card; false when Android does not allow it now. */
+    fun startNow(context: Context): Boolean = WidgetService.start(context)
+
+    /**
+     * Switches [f]. Off always works. On works only with the current consent; otherwise nothing
+     * changes and the result is [SwitchResult.NeedsConsent] (open [routeFor]).
+     */
+    fun setFeature(context: Context, f: Feature, on: Boolean): SwitchResult {
+        val app = SrmApp.of(context)
+        val result = Consent.switch(app.prefs.value ?: MonitorPrefs(), f, on)
+        if (result is SwitchResult.Applied) {
+            // Again on the newest settings: without the consent there, nothing switches on.
+            app.updatePrefs { p -> (Consent.switch(p, f, on) as? SwitchResult.Applied)?.prefs ?: p }
+            sync(context)
+        }
+        return result
+    }
+
+    /**
+     * The consent screen's "Accept, switch on": stores the consent for this install and switches
+     * [f] on. With no feature (the screen opened on its own), only the consent is stored.
+     */
+    fun accept(context: Context, f: Feature?) {
+        val app = SrmApp.of(context)
+        val now = System.currentTimeMillis()
+        app.updatePrefs { p ->
+            val accepted = Consent.accept(p, f ?: Feature.WIDGETS, app.installedAt, now)
+            if (f == null) accepted.copy(widgetsEnabled = p.widgetsEnabled) else accepted
+        }
+        sync(context)
+    }
+
+    /** All features off, the consent cleared, the service stopped. History and widget settings stay. */
+    fun withdraw(context: Context) {
+        SrmApp.of(context).updatePrefs(Consent::withdraw)
+        sync(context)
+    }
+
+    /**
+     * "Delete history". The request is marked first ([WidgetService.pendingClear]); whoever takes
+     * it clears: the running service in its thread, the service's end instead of its last save,
+     * the next service start, or here on IO when no service runs.
+     */
+    fun clearHistory(context: Context) {
+        WidgetService.pendingClear.request()
+        WidgetService.instance?.let {
+            it.clearHistory()
+            return
+        }
+        SrmApp.of(context).scope.launch {
+            withContext(Dispatchers.IO) { if (WidgetService.pendingClear.take()) History(Widgets.historyDir(context)).clear() }
+            Widgets.refresh(context)
+        }
+    }
+
+    /** Bytes of history on the phone. Reads the disk: call it off the main thread. */
+    fun historyBytes(context: Context): Long = History(Widgets.historyDir(context)).sizeOnDisk()
+}

@@ -14,10 +14,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.asnidev.sysreadoutmonitor.data.Feature
 import com.asnidev.sysreadoutmonitor.ui.Grants
 
@@ -35,6 +35,7 @@ class SettingsActivity : ComponentActivity() {
         this,
         onChanged = { vm.accessChanged() },
         onDnsMonitor = { on -> vm.setDnsMonitor(on) },
+        onNotificationsAnswered = { granted -> vm.notificationsAnswered(granted) },
     )
 
     /** A deep link that arrived while the activity was open; the nav takes it, then it is cleared. */

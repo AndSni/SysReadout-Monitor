@@ -1,7 +1,6 @@
 package com.asnidev.sysreadoutmonitor.term
 
 import com.asnidev.sysreadoutmonitor.log.Access
-import com.asnidev.sysreadoutmonitor.page.ConfAction
 import com.asnidev.sysreadoutmonitor.page.Page
 
 /** What a tappable span does. The activity carries it out (it owns the permission launchers). */
@@ -21,9 +20,6 @@ sealed interface Tap {
     /** A system screen by its intent action, e.g. location settings or "turn Bluetooth on". */
     data class Intent(val action: String) : Tap
 
-    /** A setting on the conf page. */
-    data class Conf(val action: ConfAction) : Tap
-
     /** Switch the DNS monitor on (Android asks for VPN consent the first time) or off. */
     data class DnsMonitor(val on: Boolean) : Tap
 
@@ -31,10 +27,4 @@ sealed interface Tap {
     data object AppSettings : Tap
 
     data class Url(val url: String) : Tap
-
-    /** The widget disclaimer's answer. Accept asks for notifications (Android 13+), then starts the widgets. */
-    data class WidgetsConsent(val accept: Boolean) : Tap
-
-    /** Opens the settings of one placed widget. */
-    data class ConfigureWidget(val id: Int) : Tap
 }

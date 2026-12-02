@@ -148,4 +148,60 @@ class HistoryTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun aPendingClearWinsOverTheLastSave() {
+        val dir = Files.createTempDirectory("history").toFile()
+        try {
+            val now = t0 * 60_000
+            val pending = PendingClear()
+            val h = History(dir)
+            h.record(now, 1_000, mapOf(Metric.BAT to 74.0))
+            // Nothing pending: a normal save.
+            h.saveOrClear(pending)
+            assertTrue(dir.resolve("bat.bin").isFile)
+            // The service stops before its queued clear ran: its end clears instead of saving the old rings.
+            pending.request()
+            h.saveOrClear(pending)
+            assertFalse(dir.resolve("bat.bin").exists())
+            assertTrue(h.minutes(Metric.BAT, now, 1).all { it.isNaN() })
+            // Taken once: the queued clear that never ran, or a second taker, finds nothing.
+            assertFalse(pending.take())
+            pending.request()
+            assertTrue(pending.take())
+            assertFalse(pending.take())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun clearDeletesTheFilesAndEmptiesTheRings() {
+        val dir = Files.createTempDirectory("history").toFile()
+        try {
+            val now = t0 * 60_000
+            val h = History(dir)
+            h.record(now, 1_000, mapOf(Metric.BAT to 74.0, Metric.MEM to 50.0))
+            h.save()
+            dir.resolve("cpu.tmp").writeText("half written")
+            dir.resolve("other.txt").writeText("not ours")
+            assertTrue(h.sizeOnDisk() > 0)
+            h.clear()
+            assertFalse(dir.resolve("bat.bin").exists())
+            assertFalse(dir.resolve("mem.bin").exists())
+            assertFalse(dir.resolve("cpu.tmp").exists())
+            assertTrue(dir.resolve("other.txt").exists())
+            assertEquals(0L, h.sizeOnDisk())
+            // In memory too: nothing to read back, and a save writes nothing old.
+            assertTrue(h.minutes(Metric.BAT, now, 1).all { it.isNaN() })
+            assertTrue(h.recent(Metric.BAT, 1_000, 3, 5_000).all { it.isNaN() })
+            h.save()
+            assertFalse(dir.resolve("bat.bin").exists())
+            assertTrue(History(dir).minutes(Metric.BAT, now, 1).all { it.isNaN() })
+            // A missing folder is no error.
+            History(dir.resolve("none")).clear()
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

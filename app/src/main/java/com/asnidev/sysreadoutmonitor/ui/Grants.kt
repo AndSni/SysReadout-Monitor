@@ -26,21 +26,21 @@ import com.asnidev.sysreadoutmonitor.ui.settings.AccessState
  * @param onChanged an answer came back (a dialog, a system screen): read the states again.
  * @param onShizuku the access needs Shizuku: the activity decides (open the app, ask, guide).
  * @param onDnsMonitor switch the DNS monitor on (after Android's VPN consent) or off.
- * @param onNotificationsAnswered the answer to [askNotificationPermission].
+ * @param onNotificationsAnswered the answer to [askNotificationPermission]: true when granted.
  */
 class Grants(
     private val activity: ComponentActivity,
     private val onChanged: () -> Unit,
     private val onShizuku: () -> Unit = {},
     private val onDnsMonitor: (Boolean) -> Unit = {},
-    private val onNotificationsAnswered: () -> Unit = onChanged,
+    private val onNotificationsAnswered: (Boolean) -> Unit = { onChanged() },
 ) {
     private val permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         onChanged()
     }
 
-    private val notificationPermission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        onNotificationsAnswered()
+    private val notificationPermission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        onNotificationsAnswered(granted)
     }
 
     // Android's one-time "allow this VPN?" dialog for the DNS monitor.
@@ -87,10 +87,10 @@ class Grants(
 
     /**
      * The notification permission's dialog (Android 13 and newer), whatever its state; the
-     * answer goes to [onNotificationsAnswered]. For the background consent flow.
+     * answer goes to [onNotificationsAnswered]. For the status-bar value and the readout.
      */
     fun askNotificationPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return onNotificationsAnswered()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return onNotificationsAnswered(true)
         asked += AccessItem.POST_NOTIFICATIONS
         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }

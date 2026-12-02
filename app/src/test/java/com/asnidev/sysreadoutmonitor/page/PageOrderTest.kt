@@ -12,22 +12,21 @@ class PageOrderTest {
     private val defaultTabs = listOf("sys", "cpu", "mem", "power", "net", "scan", "apps", "sensors", "storage", "journal", "shell")
 
     @Test
-    fun orderHasEveryPageButConf() {
+    fun orderHasEveryPage() {
         assertEquals(defaultTabs, PageOrder.order(d).map { it.tab })
         assertEquals(PageOrder.order(d), PageOrder.shown(d))
-        assertFalse(Page.CONF in PageOrder.order(d.copy(order = listOf("conf", "net"))))
+        // The old settings tab in a stored order is skipped.
+        assertEquals(listOf("net") + defaultTabs.filter { it != "net" }, PageOrder.order(d.copy(order = listOf("conf", "net"))).map { it.tab })
     }
 
     @Test
-    fun pagesHideAndShowButConfStays() {
+    fun pagesHideAndShow() {
         val hidden = PageOrder.toggle(d, Page.APPS)
         assertEquals(setOf("apps"), hidden.hidden)
         assertFalse(Page.APPS in Page.arrange(hidden.order, hidden.hidden))
         assertFalse(Page.APPS in PageOrder.shown(hidden))
         assertTrue(Page.APPS in PageOrder.order(hidden))
         assertEquals(d.hidden, PageOrder.toggle(hidden, Page.APPS).hidden)
-        assertEquals(d, PageOrder.toggle(d, Page.CONF))
-        assertFalse(PageOrder.canHide(d, Page.CONF))
     }
 
     @Test
@@ -61,7 +60,6 @@ class PageOrderTest {
         assertEquals(d, PageOrder.show(hidden, Page.APPS))
         // Not a toggle: a page already shown stays shown.
         assertEquals(d, PageOrder.show(d, Page.APPS))
-        assertEquals(d, PageOrder.show(d, Page.CONF))
     }
 
     @Test
@@ -72,7 +70,6 @@ class PageOrderTest {
         // Already first or last: nothing to do.
         assertEquals(d, PageOrder.moveBy(d, Page.SYS, -1))
         assertEquals(d, PageOrder.moveBy(d, Page.SHELL, 1))
-        assertEquals(d, PageOrder.moveBy(d, Page.CONF, -1))
     }
 
     @Test
@@ -81,11 +78,10 @@ class PageOrderTest {
         assertEquals(listOf("shell") + defaultTabs.dropLast(1), p.order)
         val q = PageOrder.move(d, Page.SYS, 3)
         assertEquals(listOf("cpu", "mem", "power", "sys"), q.order.take(4))
-        // Clamped to the list; the same place changes nothing; conf is not in the list.
+        // Clamped to the list; the same place changes nothing.
         assertEquals(defaultTabs.drop(1) + "sys", PageOrder.move(d, Page.SYS, 99).order)
         assertEquals(PageOrder.move(d, Page.NET, 0), PageOrder.move(d, Page.NET, -5))
         assertEquals(d, PageOrder.move(d, Page.NET, 4))
-        assertEquals(d, PageOrder.move(d, Page.CONF, 0))
         // A drag down and back up gives the default order again.
         assertEquals(defaultTabs, PageOrder.move(q, Page.SYS, 0).order)
     }

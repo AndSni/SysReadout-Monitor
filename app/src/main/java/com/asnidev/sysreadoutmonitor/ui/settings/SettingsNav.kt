@@ -1,15 +1,27 @@
 package com.asnidev.sysreadoutmonitor.ui.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import com.asnidev.sysreadoutmonitor.data.Feature
 
 /**
@@ -32,6 +44,12 @@ class SettingsNav(stack: List<Route>, feature: Feature?) {
     /** Opens [route] on top of the current screen. */
     fun push(route: Route) {
         if (route != current) stack = stack + route
+    }
+
+    /** The consent screen for [feature], on top of the current screen (a switch without the consent). */
+    fun pushConsent(feature: Feature) {
+        this.feature = feature
+        push(Route.BACKGROUND_CONSENT)
     }
 
     /** One level up. False on the category list: the caller then closes the activity. */
@@ -93,8 +111,35 @@ fun SettingsHost(vm: SettingsViewModel, nav: SettingsNav, onFinish: () -> Unit) 
             Route.ACCESS_SHIZUKU -> ShizukuScreen(vm, onUp = up)
             Route.DNS -> DnsScreen(vm, onOpen = nav::push, onUp = up)
             Route.JOURNAL -> JournalScreen(vm, onOpen = nav::push, onUp = up)
-            // The background group comes in phase 4.
+            Route.WIDGETS -> WidgetsScreen(vm, onConsent = nav::pushConsent, onUp = up)
+            Route.BACKGROUND -> BackgroundScreen(vm, onUp = up)
+            Route.BACKGROUND_CONSENT -> ConsentScreen(vm, nav.feature, onDone = up)
+            Route.NOTIFICATIONS, Route.NOTIFICATIONS_READOUT ->
+                NotificationsScreen(vm, onOpen = nav::push, onConsent = nav::pushConsent, onUp = up)
+            Route.NOTIFICATIONS_READOUT_VALUES -> ReadoutValuesScreen(vm, onOpen = nav::push, onUp = up)
+            // The status-bar value comes in phase 6.
             else -> LaterScreen(route, onUp = up)
         }
+    }
+    NoticeHost(vm)
+}
+
+/**
+ * The view model's one-time notices ("Notifications are blocked." after a refusal) as a
+ * snackbar over whatever screen is on top: the screen that asked may be gone by then.
+ */
+@Composable
+private fun NoticeHost(vm: SettingsViewModel) {
+    val grants = LocalGrants.current
+    val notice by vm.notice.collectAsState()
+    val host = remember { SnackbarHostState() }
+    LaunchedEffect(notice) {
+        val n = notice ?: return@LaunchedEffect
+        val result = host.showSnackbar(n.text, actionLabel = n.action?.label, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed && n.action == NoticeAction.NOTIFICATION_SETTINGS) grants.appNotificationSettings()
+        vm.noticeShown()
+    }
+    Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
+        SnackbarHost(host)
     }
 }

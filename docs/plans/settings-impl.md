@@ -733,6 +733,8 @@ Put screenshots in the session scratchpad, not in the repository.
 
 - Store a per-minute min and max in `MinuteRing` (file format version 2). This gives the true extremes for the 1 h, 6 h and 24 h graph windows. The phase 0 fix only adds the current value to the range. It does not recover a dip or a spike that the per-minute average hides.
 
+- "Delete history" has two timing gaps of a few milliseconds (a service that starts or stops at the same moment can save old rings back). Close them with a process-wide clear generation counter: `clear()` increments it, each `History` keeps the value from when it loaded, and `save()` does nothing when the value changed.
+
 ## To-do added by the owner (2026-12-01), part of phase 7
 
 1. Update the GitHub page documentation: `README.md` (features, screenshots, settings, widgets,
