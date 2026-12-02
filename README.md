@@ -23,6 +23,16 @@ background service keeps it up to date.
 <img src="metadata/en-US/images/phoneScreenshots/07_shell.png" width="200" alt="shell page running commands through Shizuku">
 </p>
 
+Settings, live widgets and notifications:
+
+<p>
+<img src="metadata/en-US/images/phoneScreenshots/08_settings.png" width="200" alt="settings: the category list, opened with the gear icon">
+<img src="metadata/en-US/images/phoneScreenshots/09_widgets.png" width="200" alt="settings: live widgets, the placed widgets and the Add buttons">
+<img src="metadata/en-US/images/phoneScreenshots/10_notifications.png" width="200" alt="settings: the status-bar value with its icon preview">
+<img src="metadata/en-US/images/phoneScreenshots/11_consent.png" width="200" alt="the one consent for background features">
+<img src="metadata/en-US/images/phoneScreenshots/12_home_widget.png" width="200" alt="a digits widget on the home screen">
+</p>
+
 ## Pages
 
 | Tab | What it shows |
