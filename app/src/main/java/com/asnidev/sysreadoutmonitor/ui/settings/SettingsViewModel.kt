@@ -186,7 +186,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** A switch on a settings screen; [SwitchResult.NeedsConsent] means: open the consent screen. */
     fun setFeature(f: Feature, on: Boolean): SwitchResult = Background.setFeature(getApplication(), f, on)
 
-    /** The consent screen's "Accept, switch on". The only caller of [Background.accept] in settings. */
+    /**
+     * "Accept, switch on" of the consent screen, and "Accept and switch on" of the widget configure
+     * screen's consent sheet (both show [ConsentText]). The only caller of [Background.accept] in the app UI.
+     */
     fun accept(f: Feature?) = Background.accept(getApplication(), f)
 
     /** True when [f] went on and Android must now ask for the notification permission (see [Background.needsNotificationPermission]). */

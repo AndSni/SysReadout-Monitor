@@ -40,6 +40,36 @@ class ValuesPickerTest {
     }
 
     @Test
+    fun gauge() {
+        // One value: radio rows, no order block, no limit line.
+        assertTrue(ValuesPicker.singleChoice(1))
+        assertEquals(false, ValuesPicker.singleChoice(2))
+        assertNull(ValuesPicker.limitText(listOf("bat"), 1))
+        // Every other value can be chosen; it replaces the one there, whatever was there.
+        Metric.entries.map { it.id }.filter { it != "bat" }.forEach { id ->
+            assertNull(ValuesPicker.disabledReason(listOf("bat"), id, max = 1))
+            assertEquals(listOf(id), ValuesPicker.toggle(listOf("bat"), id, max = 1))
+        }
+        // A tap on the chosen one keeps it: a gauge never has no value.
+        assertEquals(listOf("cpu"), ValuesPicker.toggle(listOf("cpu"), "cpu", max = 1))
+        // From an empty or a too long list (old settings), one tap gives exactly one value.
+        assertEquals(listOf("mem"), ValuesPicker.toggle(emptyList(), "mem", max = 1))
+        assertEquals(listOf("swap"), ValuesPicker.toggle(listOf("bat", "mem"), "swap", max = 1))
+        assertEquals("Selected (1 of 1)", ValuesPicker.header(listOf("bat"), 1))
+    }
+
+    @Test
+    fun limitLineAndButtons() {
+        val full = listOf("a", "b", "c", "d", "e", "f")
+        assertEquals("6 of 6. Remove one to add another.", ValuesPicker.limitText(full, 6))
+        assertNull(ValuesPicker.limitText(full.take(5), 6))
+        assertEquals("2 of 2. Remove one to add another.", ValuesPicker.limitText(listOf("bat", "mem"), 2))
+        assertEquals("Set up", fixLabel(Access.SHIZUKU))
+        assertEquals("Open settings", fixLabel(Access.USAGE))
+        assertEquals("Allow", fixLabel(Access.ACTIVITY))
+    }
+
+    @Test
     fun reorder() {
         assertEquals(listOf("mem", "bat", "clock"), ValuesPicker.moveUp(three, "mem"))
         assertEquals(listOf("bat", "clock", "mem"), ValuesPicker.moveDown(three, "mem"))

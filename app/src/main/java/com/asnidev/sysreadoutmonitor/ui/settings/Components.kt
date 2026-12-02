@@ -269,6 +269,7 @@ fun <T> SegmentedRow(
                 onDismissRequest = { open = false },
                 title = { Text(title) },
                 text = {
+                    FilterObscuredTouches()
                     Column(Modifier.selectableGroup()) {
                         options.forEach { o ->
                             Row(

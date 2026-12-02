@@ -171,6 +171,22 @@ object Widgets {
         }
     }
 
+    /**
+     * Widget [id]'s size in dp as the launcher reports it for the current orientation;
+     * [SizeDp.UNKNOWN] when it reports none. A binder call: not on the main thread.
+     */
+    fun sizeDp(context: Context, id: Int): SizeDp {
+        val o = runCatching { AppWidgetManager.getInstance(context).getAppWidgetOptions(id) }.getOrNull() ?: return SizeDp.UNKNOWN
+        val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        return SizeDp.fromOptions(
+            o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+            o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
+            o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
+            o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
+            landscape,
+        )
+    }
+
     /** Opens the app at [page] (and the line [anchor]); one intent per widget, so they don't replace each other. */
     fun open(context: Context, id: Int, page: Page, anchor: String? = null): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
@@ -188,9 +204,27 @@ enum class Message(val text: String) {
     PAUSED("widgets paused · tap to open SR Monitor"),
 }
 
+/** A widget's size in dp; 0 means "not known" (the renderer then uses its fallback). */
+data class SizeDp(val width: Int, val height: Int) {
+    val known: Boolean get() = width > 0 && height > 0
+
+    companion object {
+        val UNKNOWN = SizeDp(0, 0)
+
+        /**
+         * The size for the current orientation from the launcher's options: portrait uses the
+         * min width and the max height, landscape the max width and the min height (Android's
+         * documented meaning of the four values). Pure.
+         */
+        fun fromOptions(minWidth: Int, maxWidth: Int, minHeight: Int, maxHeight: Int, landscape: Boolean): SizeDp =
+            if (landscape) SizeDp(maxWidth, minHeight) else SizeDp(minWidth, maxHeight)
+    }
+}
+
 /**
- * Builds and sends the widgets' RemoteViews. It remembers what each widget shows, so an
- * unchanged widget is not sent again, and a digits widget whose layout stays the same
+ * Builds and sends the widgets' RemoteViews. [build] only builds (the configure screen's preview
+ * uses it with its own size); [render] builds and sends, and remembers what each widget shows,
+ * so an unchanged widget is not sent again, and a digits widget whose layout stays the same
  * gets only its new values ([AppWidgetManager.partiallyUpdateAppWidget]).
  */
 class WidgetRenderer(private val context: Context) {
@@ -211,7 +245,7 @@ class WidgetRenderer(private val context: Context) {
     fun message(w: Placed, message: Message) {
         val key = "msg:$message:${w.prefs}"
         if (layouts[w.id] == key) return
-        val rv = base(w)
+        val rv = base(w, taps = true)
         rv.setViewVisibility(R.id.msg, View.VISIBLE)
         rv.setTextViewText(R.id.msg, message.text)
         rv.setTextColor(R.id.msg, opaque(w.prefs.text))
@@ -228,91 +262,117 @@ class WidgetRenderer(private val context: Context) {
         contents.remove(w.id)
     }
 
+    /**
+     * The full RemoteViews of [w] with [data] at [sizeDp], without sending or caching anything.
+     * With [taps] false no PendingIntent is made (the preview must never open anything). Null
+     * when there is nothing to draw or the drawing failed. It touches no cache, so the preview
+     * can call it on its own thread; [data] must be safe to read on that thread.
+     */
+    fun build(w: Placed, data: WidgetData, sizeDp: SizeDp, taps: Boolean = true): RemoteViews? = try {
+        frame(w, data, sizeDp, taps)?.views(false)
+    } catch (e: Exception) {
+        Log.w("SRM", "widget ${w.id} build failed", e)
+        null
+    }
+
+    /** Builds [w] at its launcher size and sends it when it changed. */
     fun render(w: Placed, data: WidgetData) {
         try {
-            when (w.prefs.kind) {
-                WidgetKind.DIGITS -> digits(w, data)
-                WidgetKind.GAUGE, WidgetKind.GRAPH -> image(w, data)
-            }
+            val f = frame(w, data, sizeDp(w.id), taps = true) ?: return
+            if (layouts[w.id] == f.layoutKey && contents[w.id] == f.content) return
+            // Digits whose layout stays get only their values; images always a full update
+            // (partial updates with bitmaps pile up in the launcher's copy of the views).
+            val partial = f.partialOk && layouts[w.id] == f.layoutKey
+            send(w.id, f.views(partial), partial)
+            layouts[w.id] = f.layoutKey
+            contents[w.id] = f.content
         } catch (e: Exception) {
             // One broken widget must not stop the others (or the service).
             Log.w("SRM", "widget ${w.id} failed", e)
         }
     }
 
-    private fun digits(w: Placed, data: WidgetData) {
+    /**
+     * What a widget shows now: the keys that tell whether it changed, and the views, built only
+     * when asked ([views] with partial true gives the values only; digits only).
+     */
+    private class Frame(val layoutKey: String, val content: String, val partialOk: Boolean, val views: (partial: Boolean) -> RemoteViews)
+
+    private fun frame(w: Placed, data: WidgetData, sizeDp: SizeDp, taps: Boolean): Frame? = when (w.prefs.kind) {
+        WidgetKind.DIGITS -> digits(w, data, taps)
+        WidgetKind.GAUGE, WidgetKind.GRAPH -> image(w, data, sizeDp, taps)
+    }
+
+    private fun digits(w: Placed, data: WidgetData, taps: Boolean): Frame {
         val p = w.prefs
         val metrics = Metric.of(p.metrics)
         val values = metrics.map { data.value(it) }
         val texts = metrics.mapIndexed { i, m -> m.format(values[i]) }
-        val colours = metrics.mapIndexed { i, m -> RenderMath.colour(m, values[i], p.byState, p.accent) }
-        val layoutKey = "digits:$p"
+        val colours = metrics.mapIndexed { i, m -> RenderMath.colour(m, values[i], p.byState, p.accent, p.background) }
         val content = texts.joinToString("|") + colours.joinToString("|")
-        if (layouts[w.id] == layoutKey && contents[w.id] == content) return
-        val partial = layouts[w.id] == layoutKey
-        val rv = if (partial) RemoteViews(context.packageName, R.layout.widget_digits) else base(w)
-        if (!partial) {
-            rv.setViewVisibility(R.id.msg, View.GONE)
-            rv.setViewVisibility(R.id.content, View.VISIBLE)
-            val rows = (metrics.size + 1) / 2
-            ROWS.forEachIndexed { r, id -> rv.setViewVisibility(id, if (r < rows) View.VISIBLE else View.GONE) }
-        }
-        CELLS.indices.forEach { i ->
-            val m = metrics.getOrNull(i)
+        return Frame("digits:$p", content, partialOk = true) { partial ->
+            val rv = if (partial) RemoteViews(context.packageName, R.layout.widget_digits) else base(w, taps)
             if (!partial) {
-                rv.setViewVisibility(CELLS[i], if (m != null) View.VISIBLE else View.GONE)
+                rv.setViewVisibility(R.id.msg, View.GONE)
+                rv.setViewVisibility(R.id.content, View.VISIBLE)
+                val rows = (metrics.size + 1) / 2
+                ROWS.forEachIndexed { r, id -> rv.setViewVisibility(id, if (r < rows) View.VISIBLE else View.GONE) }
+            }
+            CELLS.indices.forEach { i ->
+                val m = metrics.getOrNull(i)
+                if (!partial) {
+                    rv.setViewVisibility(CELLS[i], if (m != null) View.VISIBLE else View.GONE)
+                    if (m != null) {
+                        rv.setViewVisibility(LABELS[i], if (p.labels) View.VISIBLE else View.GONE)
+                        rv.setTextViewText(LABELS[i], m.label)
+                        rv.setTextColor(LABELS[i], withAlpha(p.text, LABEL_ALPHA))
+                    }
+                }
                 if (m != null) {
-                    rv.setViewVisibility(LABELS[i], if (p.labels) View.VISIBLE else View.GONE)
-                    rv.setTextViewText(LABELS[i], m.label)
-                    rv.setTextColor(LABELS[i], withAlpha(p.text, LABEL_ALPHA))
+                    rv.setTextViewText(VALUES[i], texts[i])
+                    rv.setTextColor(VALUES[i], opaque(colours[i]))
                 }
             }
-            if (m != null) {
-                rv.setTextViewText(VALUES[i], texts[i])
-                rv.setTextColor(VALUES[i], opaque(colours[i]))
-            }
+            rv
         }
-        send(w.id, rv, partial)
-        layouts[w.id] = layoutKey
-        contents[w.id] = content
     }
 
-    private fun image(w: Placed, data: WidgetData) {
+    private fun image(w: Placed, data: WidgetData, sizeDp: SizeDp, taps: Boolean): Frame? {
         val p = w.prefs
         val metrics = Metric.of(p.metrics)
-        if (metrics.isEmpty()) return
-        val (wDp, hDp) = sizeDp(w.id)
-        val size = RenderMath.bitmapSize(wDp, hDp, density)
+        if (metrics.isEmpty()) return null
+        val density = density
+        val size = RenderMath.bitmapSize(sizeDp.width, sizeDp.height, density)
         val values = metrics.map { data.value(it) }
         val layoutKey = "${p.kind}:$p:${size.width}x${size.height}@$density"
         val series = if (p.kind == WidgetKind.GRAPH) metrics.map { data.series(it, p.windowMin, size.width / 2) } else emptyList()
         val content = values.joinToString("|") { metricsText(it) } + series.joinToString("|") { it.values.contentHashCode().toString() }
-        if (layouts[w.id] == layoutKey && contents[w.id] == content) return
-        val bitmap = when (p.kind) {
-            WidgetKind.GAUGE -> WidgetDraw.gauge(size, density, p, metrics[0], values[0])
-            else -> WidgetDraw.graph(size, density, p, metrics, values, series)
+        return Frame(layoutKey, content, partialOk = false) {
+            val bitmap = when (p.kind) {
+                WidgetKind.GAUGE -> WidgetDraw.gauge(size, density, p, metrics[0], values[0])
+                else -> WidgetDraw.graph(size, density, p, metrics, values, series)
+            }
+            val rv = base(w, taps)
+            rv.setViewVisibility(R.id.msg, View.GONE)
+            rv.setViewVisibility(R.id.image, View.VISIBLE)
+            rv.setImageViewBitmap(R.id.image, bitmap)
+            rv.setContentDescription(R.id.image, metrics.mapIndexed { i, m -> "${m.title} ${m.format(values[i])}" }.joinToString(", "))
+            rv
         }
-        // Always a full update: partial updates with bitmaps pile up in the launcher's copy of the views.
-        val rv = base(w)
-        rv.setViewVisibility(R.id.msg, View.GONE)
-        rv.setViewVisibility(R.id.image, View.VISIBLE)
-        rv.setImageViewBitmap(R.id.image, bitmap)
-        rv.setContentDescription(R.id.image, metrics.mapIndexed { i, m -> "${m.title} ${m.format(values[i])}" }.joinToString(", "))
-        send(w.id, rv, partial = false)
-        layouts[w.id] = layoutKey
-        contents[w.id] = content
     }
 
     private fun metricsText(v: Double?) = v?.let { "%.3f".format(java.util.Locale.US, it) } ?: "-"
 
-    /** The full layout with the background and the tap target. */
-    private fun base(w: Placed): RemoteViews {
+    /** The full layout with the background and (with [taps]) the tap target. */
+    private fun base(w: Placed, taps: Boolean): RemoteViews {
         val layout = if (w.prefs.kind == WidgetKind.DIGITS) R.layout.widget_digits else R.layout.widget_image
         val rv = RemoteViews(context.packageName, layout)
         rv.setInt(R.id.bg, "setColorFilter", opaque(w.prefs.background))
         rv.setInt(R.id.bg, "setImageAlpha", WidgetPrefs.alpha(w.prefs.transparency))
-        val page = Metric.of(w.prefs.metrics).firstOrNull()?.page ?: Page.SYS
-        rv.setOnClickPendingIntent(R.id.root, Widgets.open(context, w.id, page))
+        if (taps) {
+            val page = Metric.of(w.prefs.metrics).firstOrNull()?.page ?: Page.SYS
+            rv.setOnClickPendingIntent(R.id.root, Widgets.open(context, w.id, page))
+        }
         return rv
     }
 
@@ -327,16 +387,7 @@ class WidgetRenderer(private val context: Context) {
         }
     }
 
-    /** The widget's size in dp as the launcher reports it for the current orientation. */
-    private fun sizeDp(id: Int): Pair<Int, Int> {
-        val o = runCatching { manager.getAppWidgetOptions(id) }.getOrNull() ?: return 0 to 0
-        val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        return if (landscape) {
-            o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) to o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-        } else {
-            o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) to o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-        }
-    }
+    private fun sizeDp(id: Int): SizeDp = Widgets.sizeDp(context, id)
 
     private companion object {
         val ROWS = intArrayOf(R.id.row0, R.id.row1, R.id.row2)

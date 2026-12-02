@@ -61,6 +61,7 @@ fun ConsentScreen(vm: SettingsViewModel, feature: Feature?, onDone: () -> Unit) 
     val grants = LocalGrants.current
     val prefs = vm.prefs.collectAsState().value
     val interval = prefs?.widgetIntervalSec ?: 2
+    val touch = rememberTouchGuard()
     val asksNotifications = feature != null && feature != Feature.WIDGETS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     SettingsScaffold(
         Route.BACKGROUND.title,
@@ -72,8 +73,9 @@ fun ConsentScreen(vm: SettingsViewModel, feature: Feature?, onDone: () -> Unit) 
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
                     TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+                    // A consent tap that came through another app's window does nothing (L9).
                     Button(
-                        onClick = {
+                        onClick = touch.guard {
                             vm.accept(feature)
                             if (feature != null && vm.needsNotificationPermission(feature)) {
                                 vm.waitForNotifications(feature)
@@ -82,7 +84,7 @@ fun ConsentScreen(vm: SettingsViewModel, feature: Feature?, onDone: () -> Unit) 
                             onDone()
                         },
                         enabled = prefs != null,
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).then(touch.modifier),
                     ) { Text("Accept, switch on") }
                 }
             }

@@ -1,5 +1,6 @@
 package com.asnidev.sysreadoutmonitor.widget
 
+import com.asnidev.sysreadoutmonitor.ui.settings.Contrast
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -128,5 +129,33 @@ class WidgetRenderTest {
     @Test
     fun windowLabels() {
         assertEquals(listOf("15m", "1h", "6h", "24h"), WidgetPrefs.WINDOWS.map(RenderMath::windowLabel))
+    }
+
+    @Test
+    fun stateColoursReadOnEveryBackground() {
+        val light = 0xFCFCFC
+        val dark = 0x232627
+        for ((v, base) in listOf(10.0 to RenderMath.RED, 50.0 to RenderMath.GREEN)) {
+            // Battery 10 % is critical (red), 50 % is good (green); memory 75 % warns (orange).
+            val m = Metric.BAT
+            for (bg in listOf(light, dark, 0x000000, 0xFFFFFF, 0x808080)) {
+                val c = RenderMath.colour(m, v, byState = true, accent = 0, background = bg)
+                assertTrue("battery $v on ${bg.toString(16)}: ${c.toString(16)}", Contrast.ratio(c, bg) >= 3.0 || Contrast.ratio(c, bg) >= Contrast.ratio(base, bg))
+            }
+        }
+        for (bg in listOf(light, dark, 0x000000, 0xFFFFFF)) {
+            val orange = RenderMath.colour(Metric.MEM, 75.0, byState = true, accent = 0, background = bg)
+            assertTrue("orange on ${bg.toString(16)}", Contrast.ratio(orange, bg) >= 3.0)
+            val green = RenderMath.colour(Metric.BAT, 50.0, byState = true, accent = 0, background = bg)
+            assertTrue("green on ${bg.toString(16)}", Contrast.ratio(green, bg) >= 3.0)
+        }
+        // The Breeze colours stay on the Breeze background and on black.
+        assertEquals(RenderMath.YELLOW, RenderMath.colour(Metric.MEM, 75.0, byState = true, accent = 0, background = dark))
+        assertEquals(RenderMath.GREEN, RenderMath.colour(Metric.BAT, 50.0, byState = true, accent = 0, background = 0x000000))
+        // The darker variant is the same hue family: green stays green-dominant.
+        val g = RenderMath.colour(Metric.BAT, 50.0, byState = true, accent = 0, background = light)
+        assertTrue(((g shr 8) and 0xFF) > ((g shr 16) and 0xFF) && ((g shr 8) and 0xFF) > (g and 0xFF))
+        // The accent is not changed.
+        assertEquals(0xFAFAFA, RenderMath.colour(Metric.BAT, 50.0, byState = false, accent = 0xFAFAFA, background = light))
     }
 }

@@ -114,5 +114,5 @@ class SettingsActivity : ComponentActivity() {
     }
 }
 
-/** The settings activity's grant flows, for the screens that ask for access. */
-val LocalGrants = staticCompositionLocalOf<Grants> { error("LocalGrants: only inside SettingsActivity") }
+/** The grant flows of the settings activity (and of the widget configure activity), for the screens that ask for access. */
+val LocalGrants = staticCompositionLocalOf<Grants> { error("LocalGrants: only inside SettingsActivity or WidgetConfigActivity") }

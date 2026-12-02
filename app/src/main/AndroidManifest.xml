@@ -46,9 +46,10 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Live widgets, only after the user accepts their disclaimer in conf › [widgets]:
+    <!-- Background features (live widgets, readout), only after the user accepts the consent
+         (Settings › Background activity, or the sheet of the widget configure screen):
          a foreground service with a silent notification, started again after a reboot or
-         an app update while widgets are on. WAKE_LOCK only for the optional wake_lock
+         an app update while a feature is on. WAKE_LOCK only for the optional wake_lock
          setting (a sample a minute while the phone sleeps). No exact-alarm permission. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -124,7 +125,8 @@
             </intent-filter>
         </service>
 
-        <!-- Live widgets: settings for one widget, opened by the launcher when it is placed. -->
+        <!-- Live widgets: settings for one widget, opened by the launcher when it is placed
+             and from Settings › Live widgets › Edit. -->
         <activity
             android:name=".widget.WidgetConfigActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"

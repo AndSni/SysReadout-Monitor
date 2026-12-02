@@ -1,5 +1,6 @@
 package com.asnidev.sysreadoutmonitor.widget
 
+import com.asnidev.sysreadoutmonitor.ui.settings.Contrast
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -107,15 +108,46 @@ object RenderMath {
         return if (current == null || current.isNaN()) real else real + current.toFloat()
     }
 
-    /** The colour of a value: green, yellow or red by its state when [byState] and the metric has one, else [accent]. */
-    fun colour(metric: Metric, value: Double?, byState: Boolean, accent: Int): Int {
+    /**
+     * The colour of a value: green, yellow or red by its state when [byState] and the metric has one, else [accent].
+     * A state colour keeps the Breeze value on a background it reads on; on one where it has less than
+     * [MIN_CONTRAST]:1 (orange and green on the Light preset) it gets a darker (on a light background) or lighter
+     * variant of the same hue ([readable]). The accent is the user's choice and stays as it is.
+     */
+    fun colour(metric: Metric, value: Double?, byState: Boolean, accent: Int, background: Int = BREEZE_BACKGROUND): Int {
         val tone = if (byState && value != null && !value.isNaN()) metric.tone(value) else null
         return when (tone) {
-            Tone.GOOD -> GREEN
-            Tone.WARN -> YELLOW
-            Tone.CRIT -> RED
+            Tone.GOOD -> readable(GREEN, background)
+            Tone.WARN -> readable(YELLOW, background)
+            Tone.CRIT -> readable(RED, background)
             else -> accent
         }
+    }
+
+    /** Values are large text: WCAG's 3:1. */
+    const val MIN_CONTRAST = 3.0
+
+    private const val BREEZE_BACKGROUND = 0x232627
+
+    /** [rgb] mixed towards black (light [background]) or white (dark one) in 4 % steps until it reads at [MIN_CONTRAST]. */
+    fun readable(rgb: Int, background: Int): Int {
+        if (Contrast.ratio(rgb, background) >= MIN_CONTRAST) return rgb
+        val target = if (Contrast.luminance(background) > 0.18) 0x000000 else 0xFFFFFF
+        var best = rgb
+        for (step in 1..25) {
+            best = mix(rgb, target, step * 0.04f)
+            if (Contrast.ratio(best, background) >= MIN_CONTRAST) break
+        }
+        return best
+    }
+
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun ch(shift: Int): Int {
+            val x = (a shr shift) and 0xFF
+            val y = (b shr shift) and 0xFF
+            return (x + (y - x) * t).toInt().coerceIn(0, 255)
+        }
+        return (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
     // Breeze's state colours, as on the pages.
@@ -166,7 +198,7 @@ object WidgetDraw {
         c.drawArc(oval, 135f, 270f, false, track)
         if (value != null && !value.isNaN()) {
             val f = metric.fraction(value).toFloat()
-            track.color = opaque(RenderMath.colour(metric, value, prefs.byState, prefs.accent))
+            track.color = opaque(RenderMath.colour(metric, value, prefs.byState, prefs.accent, prefs.background))
             if (f > 0f) c.drawArc(oval, 135f, 270f * f, false, track)
         }
         val big = textPaint(r * 0.55f, prefs.text, bold = true).apply { textAlign = Paint.Align.CENTER }
@@ -202,7 +234,7 @@ object WidgetDraw {
         val pad = 8 * dp
         val textSize = min(13 * dp, size.height / 7f).coerceAtLeast(6 * dp)
         val colours = metrics.mapIndexed { i, m ->
-            if (i == 0) RenderMath.colour(m, values.getOrNull(0), prefs.byState, prefs.accent) else prefs.text
+            if (i == 0) RenderMath.colour(m, values.getOrNull(0), prefs.byState, prefs.accent, prefs.background) else prefs.text
         }
 
         // Top: "bat 74%   mem 61%" on the left, the window on the right.

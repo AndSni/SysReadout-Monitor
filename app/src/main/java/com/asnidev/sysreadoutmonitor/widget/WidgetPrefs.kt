@@ -15,6 +15,14 @@ enum class WidgetKind(val id: String, val maxMetrics: Int, val defaults: List<St
     }
 }
 
+/** A colour preset of the configure screen: three colours (0xRRGGBB) set together. */
+data class Preset(val name: String, val background: Int, val text: Int, val accent: Int) {
+    /** [p] with these colours; everything else stays. */
+    fun applyTo(p: WidgetPrefs): WidgetPrefs = p.copy(background = background, text = text, accent = accent)
+
+    fun matches(p: WidgetPrefs): Boolean = p.background == background && p.text == text && p.accent == accent
+}
+
 /** The settings of one placed widget, stored per appWidgetId. Colours are 0xRRGGBB. */
 data class WidgetPrefs(
     val kind: WidgetKind,
@@ -30,6 +38,9 @@ data class WidgetPrefs(
     val windowMin: Int = 60,
     val labels: Boolean = true,
 ) {
+    /** The preset whose three colours these are; null for a custom mix. */
+    val preset: Preset? get() = PRESETS.firstOrNull { it.matches(this) }
+
     /** The background as ARGB with the transparency applied. */
     val backgroundArgb: Int get() = (alpha(transparency) shl 24) or (background and RGB)
 
@@ -71,6 +82,42 @@ data class WidgetPrefs(
             0x232627, 0x31363B, 0x000000, 0xFFFFFF, 0xFCFCFC, 0x7F8C8D, 0x3DAEE9,
             0xED1515, 0xC0392B, 0x11D116, 0x1CDC9A, 0xF67400, 0xFDBC4B,
             0x1D99F3, 0x9B59B6, 0x8E44AD, 0x1ABC9C, 0x16A085,
+        )
+
+        /** The spoken and shown name of each [PALETTE] colour (spec 3.4: "Breeze red, #ED1515, selected"). */
+        val PALETTE_NAMES: Map<Int, String> = mapOf(
+            0x232627 to "Breeze background",
+            0x31363B to "Breeze dark grey",
+            0x000000 to "Black",
+            0xFFFFFF to "White",
+            0xFCFCFC to "Breeze white",
+            0x7F8C8D to "Breeze grey",
+            0x3DAEE9 to "Breeze light blue",
+            0xED1515 to "Breeze red",
+            0xC0392B to "Breeze dark red",
+            0x11D116 to "Breeze green",
+            0x1CDC9A to "Breeze mint",
+            0xF67400 to "Breeze orange",
+            0xFDBC4B to "Breeze yellow",
+            0x1D99F3 to "Breeze blue",
+            0x9B59B6 to "Breeze purple",
+            0x8E44AD to "Breeze dark purple",
+            0x1ABC9C to "Breeze teal",
+            0x16A085 to "Breeze dark teal",
+        )
+
+        /** The name of [rgb]: its palette name, or "Custom colour". */
+        fun colourName(rgb: Int): String = PALETTE_NAMES[rgb and RGB] ?: "Custom colour"
+
+        /**
+         * The colour presets (spec 3.4), the default first. Each sets background, text and
+         * accent together; text and accent have at least 4.5:1 contrast to the background.
+         */
+        val PRESETS: List<Preset> = listOf(
+            Preset("Breeze dark", BREEZE_BG, BREEZE_FG, BREEZE_KEY),
+            Preset("Light", 0xFCFCFC, 0x232627, 0x8E44AD),
+            Preset("Black", 0x000000, 0xFCFCFC, 0x3DAEE9),
+            Preset("High contrast", 0x000000, 0xFFFFFF, 0xFDBC4B),
         )
 
         fun alpha(transparency: Int): Int = ((100 - transparency.coerceIn(0, 100)) * 255 + 50) / 100

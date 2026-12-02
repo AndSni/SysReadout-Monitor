@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -13,6 +14,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,11 +63,18 @@ object ValuesPicker {
 
     /** "Selected (3 of 6)". */
     fun header(selected: List<String>, max: Int): String = "Selected (${selected.size} of $max)"
+
+    /** One value only (the gauge): radio rows, no order block. */
+    fun singleChoice(max: Int): Boolean = max == 1
+
+    /** "6 of 6. Remove one to add another." when the list is full (spec 3.3); null otherwise and for a single choice. */
+    fun limitText(selected: List<String>, max: Int): String? =
+        if (!singleChoice(max) && selected.size >= max) "$max of $max. Remove one to add another." else null
 }
 
 /**
  * The picker (spec 4.5 "Values", 3.3): the chosen values with Move up and Move down, then
- * every value by group with a checkbox and, for one that needs something missing, a state
+ * every value by group with a checkbox (a radio button when [max] is 1: the gauge) and, for one that needs something missing, a state
  * line and a button. Plain look; the ui-ux-designer styles it.
  *
  * @param missing what a value needs that is not there now (from [MetricGroups.needs]); null when nothing is missing.
@@ -80,22 +89,26 @@ fun ValuesPickerList(
     onFix: (Access) -> Unit,
     min: Int = 1,
 ) {
-    SectionHeader(ValuesPicker.header(selected, max))
-    SettingsCard {
-        Metric.of(selected).forEachIndexed { i, m ->
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = SidePadding),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("${i + 1}. ${MetricGroups.title(m)}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onChange(ValuesPicker.moveUp(selected, m.id)) }, enabled = i > 0) {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${MetricGroups.title(m)} up")
-                }
-                IconButton(onClick = { onChange(ValuesPicker.moveDown(selected, m.id)) }, enabled = i < selected.lastIndex) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${MetricGroups.title(m)} down")
+    val single = ValuesPicker.singleChoice(max)
+    if (!single) {
+        SectionHeader(ValuesPicker.header(selected, max))
+        SettingsCard {
+            Metric.of(selected).forEachIndexed { i, m ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = SidePadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${i + 1}. ${MetricGroups.title(m)}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onChange(ValuesPicker.moveUp(selected, m.id)) }, enabled = i > 0) {
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${MetricGroups.title(m)} up")
+                    }
+                    IconButton(onClick = { onChange(ValuesPicker.moveDown(selected, m.id)) }, enabled = i < selected.lastIndex) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${MetricGroups.title(m)} down")
+                    }
                 }
             }
         }
+        ValuesPicker.limitText(selected, max)?.let { HelperText(it) }
     }
     MetricGroups.grouped().forEach { (group, metrics) ->
         SectionHeader(group.title)
@@ -103,17 +116,22 @@ fun ValuesPickerList(
             metrics.forEach { m ->
                 val checked = m.id in selected
                 val reason = ValuesPicker.disabledReason(selected, m.id, max, min)
+                val change = { onChange(ValuesPicker.toggle(selected, m.id, max, min)) }
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .toggleable(checked, enabled = reason == null, role = Role.Checkbox) {
-                            onChange(ValuesPicker.toggle(selected, m.id, max, min))
-                        }
+                        .then(
+                            if (single) {
+                                Modifier.selectable(checked, role = Role.RadioButton, onClick = change)
+                            } else {
+                                Modifier.toggleable(checked, enabled = reason == null, role = Role.Checkbox) { change() }
+                            },
+                        )
                         .padding(horizontal = SidePadding, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(checked = checked, onCheckedChange = null, enabled = reason == null)
+                    if (single) RadioButton(selected = checked, onClick = null) else Checkbox(checked = checked, onCheckedChange = null, enabled = reason == null)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(MetricGroups.title(m), style = MaterialTheme.typography.bodyLarge)
                         if (reason != null && !checked) HelperTextInline(reason)
@@ -123,13 +141,20 @@ fun ValuesPickerList(
                     Row(Modifier.padding(start = SidePadding, end = SidePadding, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         StatusWord(ok = false, text = needText(need), modifier = Modifier.weight(1f))
                         TextButton(onClick = { onFix(need) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(if (need == Access.SHIZUKU) "Set up" else "Allow")
+                            Text(fixLabel(need))
                         }
                     }
                 }
             }
         }
     }
+}
+
+/** The button of that state line (spec 3.3): "Set up" for Shizuku, "Open settings" for usage access, else "Allow". */
+fun fixLabel(need: Access): String = when (need) {
+    Access.SHIZUKU -> "Set up"
+    Access.USAGE -> "Open settings"
+    else -> "Allow"
 }
 
 /** The state line of a value that needs [need] (spec 6.7, Configure). */

@@ -26,8 +26,11 @@ enum class ServiceStatus {
  * The one place that starts and stops the background service and changes the background
  * features. The settings screens, the debug extras and the app's start call it.
  *
- * Consent rule (security review L7): [accept] is the only call that stores the consent, and
- * only the consent screen calls it (plus the `--es widgets on` debug extra, debug builds only).
+ * Consent rule (security review L7): [accept] is the only call that stores the consent, and only
+ * an explicit consent UI that shows the consent text ([com.asnidev.sysreadoutmonitor.ui.settings.ConsentText])
+ * calls it, through [com.asnidev.sysreadoutmonitor.ui.settings.SettingsViewModel.accept]: the consent
+ * screen's "Accept, switch on" and the widget configure screen's consent sheet "Accept and switch on"
+ * (spec 3.6). Plus the `--es widgets on` debug extra, debug builds only.
  */
 object Background {
 
@@ -119,7 +122,7 @@ object Background {
     }
 
     /**
-     * The consent screen's "Accept, switch on": stores the consent for this install and switches
+     * "Accept, switch on" of the consent screen or the configure screen's consent sheet: stores the consent for this install and switches
      * [f] on. With no feature (the screen opened on its own), only the consent is stored.
      */
     fun accept(context: Context, f: Feature?) {

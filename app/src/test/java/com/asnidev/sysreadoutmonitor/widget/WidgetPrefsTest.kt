@@ -1,5 +1,6 @@
 package com.asnidev.sysreadoutmonitor.widget
 
+import com.asnidev.sysreadoutmonitor.ui.settings.Contrast
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -86,5 +87,38 @@ class WidgetPrefsTest {
             assertTrue(k.defaults.all { it in Metric.byId })
             assertTrue(k.defaults.size <= k.maxMetrics)
         }
+    }
+
+    @Test
+    fun everyPresetIsReadable() {
+        assertEquals(listOf("Breeze dark", "Light", "Black", "High contrast"), WidgetPrefs.PRESETS.map { it.name })
+        WidgetPrefs.PRESETS.forEach { p ->
+            val text = Contrast.ratio(p.text, p.background)
+            val accent = Contrast.ratio(p.accent, p.background)
+            assertTrue("${p.name}: text contrast $text", text >= Contrast.TEXT)
+            // The accent colours values when "colour by state" is off: text too.
+            assertTrue("${p.name}: accent contrast $accent", accent >= Contrast.TEXT)
+        }
+    }
+
+    @Test
+    fun theDefaultIsTheFirstPreset() {
+        val d = WidgetPrefs(WidgetKind.DIGITS)
+        assertEquals(WidgetPrefs.PRESETS.first(), d.preset)
+        val light = WidgetPrefs.PRESETS[1]
+        val p = light.applyTo(d.copy(transparency = 50, labels = false))
+        assertEquals(light, p.preset)
+        // Only the three colours change.
+        assertEquals(50, p.transparency)
+        assertEquals(false, p.labels)
+        assertNull(p.copy(accent = 0x123456).preset)
+    }
+
+    @Test
+    fun everyPaletteColourHasOneName() {
+        assertEquals(WidgetPrefs.PALETTE.toSet(), WidgetPrefs.PALETTE_NAMES.keys)
+        assertEquals(WidgetPrefs.PALETTE.size, WidgetPrefs.PALETTE_NAMES.values.toSet().size)
+        assertEquals("Breeze red", WidgetPrefs.colourName(0xED1515))
+        assertEquals("Custom colour", WidgetPrefs.colourName(0x123456))
     }
 }
